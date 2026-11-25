@@ -10,20 +10,12 @@ A complete case that runs without `/panfs`, with the real Fortran LIS 7.8 result
 | Forcing | NLDAS-2 hourly (`NLDAS_FORA0125_H.*.020.nc`), 122 files cut to the domain plus 0.5 deg (the NLDAS grid is kept, other cells hold the fill value) |
 | Reference | `reference/`: the Fortran LIS 7.8 history files (20) of the same run, repacked with zlib |
 
-## Run
+## Run and check
 
-```bash
-uv sync --locked --extra test                       # once, from the repository root
-cd examples/sgp_5d
-uv run --project ../.. lisf-noahmp-jax -C . $PWD/lis.config     # about 1 min on CPU; writes ./out/SURFACEMODEL/201701/
-uv run --project ../.. python ../../src/lisf_noahmp_jax/driver/compare_hist.py reference out
-```
+Step-by-step instructions (which node to use, install, run, check, how to read the result) are in the repository `README.md`, "Start here". Short form, from `examples/sgp_5d` after `uv sync --locked --extra test`:
+`uv run --project ../.. lisf-noahmp-jax -C . $PWD/lis.config` then `uv run --project ../.. lisf-noahmp-jax-check reference out` (prints PASS/FAIL per variable).
 
-(`JAX_PLATFORMS=cpu` forces CPU. On a GPU machine install with `--extra gpu`.)
-
-## What to expect (measured 2026-11-11, CPU, 20 history files)
-
-The forcing fields come out identical to the reference. 99th-percentile differences: Qle 1.1e-2 and Qh 1.1 and Qg 1.4 W/m2 (of ranges 97, 217 and 195), Lwnet 0.26 W/m2, SWE 3e-6 mm, soil moisture 1e-6 m3/m3, soil temperature 0.016 K. Snow cover is thin in this case, so it says little about deep snow. `tests/test_example_sgp.py` runs this case and fails if any variable is above its limit.
+Measured 2026-11-25, CPU, 20 history files: forcing fields identical to the reference; p99 differences Qle 1.1e-2, Qh 1.1, Qg 1.4 W/m2 (of ranges 97, 217, 195), Lwnet 0.26 W/m2, SWE 3e-6 mm, soil moisture 1e-6 m3/m3, soil temperature 0.016 K. Snow cover is thin in this case, so it says little about deep snow. `tests/test_example_sgp.py` runs the same check.
 
 ## Sources and licences
 

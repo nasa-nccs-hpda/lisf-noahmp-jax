@@ -4,7 +4,7 @@ Run (CPU, one core; JAX compiles on every case, so it is slow):
 ```
 PYTHONPATH=src JAX_PLATFORMS=cpu python -m pytest tests -q -rs
 ```
-39 tests (Noah-MP 5.0 and 4.0.1 only after the 2026-11-16 cleanup; run time of the reduced suite: see docs/REPRODUCE.md). Use `-rs` to see skip reasons.
+39 tests (Noah-MP 5.0 and 4.0.1 only after the 2026-11-16 cleanup; about 15 min on a GPU node, 30 min on one CPU core). Use `-rs` to see skip reasons.
 
 | File | What it checks | Reference data | Limits |
 |---|---|---|---|

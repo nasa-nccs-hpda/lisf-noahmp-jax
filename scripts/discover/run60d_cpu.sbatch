@@ -16,3 +16,5 @@ export LISJAX_FORCING_PROCS=8 JAX_PLATFORMS=cpu
 cd $J/lisf-noahmp-jax
 /usr/bin/time -v $J/venv2/bin/python -m lisf_noahmp_jax.cli -C $R $J/cfg_60d_cpu --hours 3
 ls $J/out_60d_cpu/SURFACEMODEL/*/ | head -3
+# comparison with the developer's Fortran output (R_REF): variable, range, p50, p99, max, bitwise %
+$J/venv2/bin/python src/lisf_noahmp_jax/driver/compare_hist.py $R_REF $J/out_60d_cpu

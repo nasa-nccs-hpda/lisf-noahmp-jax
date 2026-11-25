@@ -1,14 +1,14 @@
 # Delivery and handoff record
 
-Status: delivery to the LIS developer (R) in progress, 2026-11-16. Acceptance and maintenance are not decided.
+Status: tagged `v0.2.0` (2026-11-25); delivery to the LIS developer (R) pending the Discover rerun. Acceptance and maintenance are not decided.
 
 | Item | Evidence / owner / status |
 |---|---|
 | Agreed deliverables and acceptance criteria | Deliverable: a tarball with the port, example, tests, configs, scripts and results (this repository at the tagged commit). Acceptance thresholds: set by the author before the runs (`docs/PORT_ASSURANCE.md`, limits in `tests/`); **not approved by the code owners** |
 | Acceptance results and client decision | None yet. Requested from R: review of `physics/noahmp50_jax.py`, Fortran wall time of the 60-day run, further reference cases and tolerances, reproduction |
 | Repository and maintainer access | GitHub repository `nasa-nccs-hpda/lisf-noahmp-jax` stays private; delivery is by tarball. **Receiving maintainer: not named** |
-| Setup/run/test commands verified from a fresh environment | Extracted tarball and `uv sync --locked`: on Nexus (CPU) and on Discover (CPU suite 49 tests, A100 example), commit 12d535c, 2026-11-16. Re-run of the current tag on Discover: not done |
-| Release commit and artifact version | Not yet tagged (testing of the cleaned tree in progress); planned `v0.2.0`, tarball made with `git archive` from the tag; the earlier `v0.1.0` tag is superseded (its Slurm output paths are broken); full pre-cleanup tree: tag `archive-2026-11-16` |
+| Setup/run/test commands verified from a fresh environment | Extracted tarball and `uv sync --locked`: on Nexus (CPU) and on Discover (CPU suite 49 tests, A100 example), commit 12d535c, 2026-11-16. Current tag: full suite and example pass on Nexus (CPU) and CI is green; an outside tester ran the suite and example on ADAPT (GPU node) 2026-11-18/20 on the earlier tree (37 passed, 3 skipped) and found the docs confusing, which `v0.2.0` addresses; re-run of `v0.2.0` by that tester and on Discover: not done |
+| Release commit and artifact version | `v0.2.0` (commit 6f276fa), tarball `lisf-noahmp-jax-v0.2.0.tar.gz` made with `git archive` from the tag (sha256 aebf8bf5112d6d0659ecdc2bd936075c57625336f72a90f3f8e366038854a7b1); the earlier `v0.1.0` tag is superseded (its Slurm output paths are broken); full pre-cleanup tree: tag `archive-2026-11-16` |
 | Deployment target and smoke-check evidence | Not applicable (a research code run by the user; no service) |
 | Operations and rollback runbook | Not applicable |
 | Hosting, registry, domain, and billing ownership | Not applicable; GitHub CI (Actions) only |

@@ -7,7 +7,7 @@ Date 2026-11-10. Case: R's `lis.config.nldas2.Basic.OL` and `lis_input.nldas2.no
 |---|---|---|---|---|
 | JAX CPU | 59224676 | Discover `mil` node, 16 CPUs, `JAX_PLATFORMS=cpu` | 17 min 55 s | setup 8.7 s, forcing read 171 s, device 880 s (first chunk with compile 61 s, then about 1.7 s per 3 h chunk), output 3.5 s |
 | JAX A100 | 59224826 | 1 x A100-SXM4-40GB, 16 CPUs, `JAX_PLATFORMS=cuda` | 4 min 13 s | setup 12 s, forcing read (GRIB, 8 processes) 104 s, device 122 s (first chunk with compile 113 s, then 0.02 s per chunk: about 8.5 s for the other 479), output 6.9 s |
-One run each, no repeats. R's Fortran wall time for the same days was not measured here (R's job log shows only CPU time), so no ratio against R's run is given. The A100 total is dominated by compilation and forcing reading, not by the model compute. The V100 CONUS run (255 s, NetCDF forcing, different case and season) is not a controlled comparison.
+One run each, no repeats. R's Fortran wall time was not timed (his job log shows only CPU time), but the write times of his history files (job 59119005, 60 ranks, started 2026-11-03 11:59:18; last 30 Nov file written 12:21:47) give 22 min 29 s for 1 Oct to 30 Nov, with hourly history (1,463 files, against our 480 at 3 hours): the A100 run (253 s) is about 5.3x faster end to end, one run each, from file times (added 2026-11-30). The A100 total is dominated by compilation and forcing reading, not by the model compute. The V100 CONUS run (255 s, NetCDF forcing, different case and season) is not a controlled comparison.
 
 ## Agreement with R's Fortran (`compare_hist.py`, 480 files, 76,180 tiles)
 | Variable | Range | CPU p99 | CPU max | CPU bitwise % | A100 p99 | A100 max | A100 bitwise % |

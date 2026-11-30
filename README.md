@@ -70,7 +70,7 @@ Configs `configs/conus_mp5_60d/`, jobs `scripts/slurm/gpu_conus_mp5_60d_*.sbatch
 | Balance checks | NaN, range, energy and water-balance residuals no worse than the Fortran's |
 | Speed (CONUS, 60 days, one V100: 255 s) | 172x vs 1 Fortran core (43,900 s); **12.1x vs 20-core MPI** (3,092 s, output verified identical); 8.7x vs 40-core MPI (2,207 s, but that run has wrong output in 2.7% of tiles, a fault in our GNU build) |
 
-Details and every table: `docs/reports/`. One run per configuration; baselines are our own Fortran builds. Your own Fortran wall time on your case is the missing baseline.
+Details and every table: `docs/reports/`. One run per configuration; baselines are our own Fortran builds. On the developer's case, the history-file timestamps of his 60-rank Fortran job give 22 min 29 s for 1 Oct to 30 Nov 2008 (his run wrote hourly history, 1,463 files; ours 3-hourly, 480), so JAX on one A100 (253 s end to end) is about 5.3x faster; this is derived from file times of one run, not a timed benchmark.
 
 ## What it is not
 Not all of LIS: no LDT/LVT, two forcings (NLDAS-2, MERRA-2), no VIC, CLM2, RUC or JULES, single process. Seasons tested: Feb to Jul 2017, one SGP year, Oct to Nov 2008. 5.0 fluxes are compared on CONUS Feb to Apr only. What is ported, file by file: `docs/PORT_INVENTORY.md`. Gate status and open items: `docs/PORT_ASSURANCE.md`. Earlier work on Noah, Mosaic, CLSM and Noah-MP 3.6 is in the git tag `archive-2026-11-16`, not in this tree.

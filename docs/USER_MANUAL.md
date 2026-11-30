@@ -150,18 +150,20 @@ Measured on your experiment (your `lis.config`, 30-minute step, hourly history, 
 
 ```
   Fortran LIS, 60 MPI ranks (your job)      |##################################################| 22 min 30 s
-  JAX, first run (8 reader processes)       |############| 5 min 19 s
-  JAX, later runs (compile cache, 16 readers) |########| 3 min 35 s      6.3x faster than the Fortran
+  JAX, first run (8 reader processes)       |############| 5 min 19 s to 5 min 27 s      4.2x
+  JAX, later runs (compile cache, 16 readers) |#######| 3 min 12 s to 3 min 38 s      6 to 7x
 ```
 
-| Phase (seconds) | first run | later runs (compile cache) |
+| Phase (seconds) | first run | later run (compile cache) |
 |---|---|---|
 | setup | 16 | 4 |
 | compile (first step) | 121 | 15 |
 | model, the other 1,463 steps | 14 | 14 |
-| read the GRIB forcing | 121 | 103 |
-| write 1,464 history files | 37 | 69 |
-| **whole job step** | **319** | **215** |
+| read the GRIB forcing | 121 | 104 |
+| write 1,464 history files | 37 | 46 |
+| **whole job step** | **319** | **192** |
+
+Three runs of each kind (first runs 319, 327, 322 s; later runs 215, 218, 192 s). The spread is mostly the time to write the files, which varies from 37 to 79 s with the load on the file system.
 
 What this says. The model step itself takes about 14 seconds for two months, 7% of a later run. The rest is one-time compile (largely removed by a cache) and reading and writing files, which is disk time, not arithmetic. Converting the forcing to netCDF did not help (218 s). Adding reader processes helped little. So the remaining lever is I/O: fewer or larger output files (a longer output interval), or node-local scratch. These were not measured. The Fortran job's compute share was not separated, so no "model-only" ratio is claimed.
 

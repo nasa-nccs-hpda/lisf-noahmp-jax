@@ -1,7 +1,7 @@
 #!/bin/bash
 # The test suite on CPU cores of Discover (about 30 minutes). Build the environment first (README, step 1).
 # Submit from the repository root:   sbatch -A <your account> scripts/discover/tests_cpu.sbatch
-# Result: tests_cpu_<jobid>.out; expect "44 passed, 2 skipped" (2 LDT tests need the author's data).
+# Result: tests_cpu_<jobid>.out; expect "38 passed" (without the grib extra the GRIB tests skip).
 #SBATCH --job-name=tests_cpu
 #SBATCH --partition=compute
 #SBATCH --constraint=mil

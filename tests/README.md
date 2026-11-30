@@ -4,7 +4,7 @@ Run (CPU, one core; JAX compiles on every case, so it is slow):
 ```
 PYTHONPATH=src JAX_PLATFORMS=cpu python -m pytest tests -q -rs
 ```
-44 tests with the GRIB extra installed (about 16 min on 16 Discover CPU cores, 30 min on one core). Use `-rs` to see skip reasons. `conftest.py` forces the CPU (limits were fixed on CPU); `LISFJAX_TEST_PLATFORM=gpu` overrides and makes two snow replays miss their FSA limits by float32 rounding.
+38 tests, all passing with the GRIB extra installed (10 min on 16 Discover CPU cores; allow 30 min on one core). Use `-rs` to see skip reasons. `conftest.py` forces the CPU (limits were fixed on CPU); `LISFJAX_TEST_PLATFORM=gpu` overrides and makes two snow replays miss their FSA limits by float32 rounding.
 
 | File | What it checks | Reference data | Limits |
 |---|---|---|---|

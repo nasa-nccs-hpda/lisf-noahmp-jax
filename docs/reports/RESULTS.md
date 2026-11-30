@@ -11,12 +11,13 @@ His `lis.config.nldas2.Basic.OL` with only the end date and output directory cha
 | Run | Whole job step | setup | compile (first step) | model (other steps) | read forcing | write history |
 |---|---|---|---|---|---|---|
 | Fortran, 60 MPI ranks (his job) | 22 min 30 s (1,350 s) | | | | | |
-| JAX, first run, 8 reader processes, GRIB | 319 s | 16 | 121 | 14 | 121 | 37 |
-| JAX, first run, 16 readers, cold compile cache | 327 s | 17 | 120 | 15 | 107 | 52 |
-| JAX, later run, 16 readers, warm compile cache, GRIB | **215 s** | 4 | 15 | 14 | 103 | 69 |
+| JAX, first run, 8 reader processes, GRIB (3 runs) | 319, 327, 322 s | 16 | 121 | 14 | 121 | 37 |
+| JAX, later run, 16 readers, warm compile cache, GRIB (3 runs) | 215, 218, 192 s | 4 | 15 | 14 | 104 | 46 |
 | JAX, later run, warm cache, forcing converted to netCDF | 218 s | 12 | 15 | 14 | 86 | 79 |
 
-The phases do not sum to the whole step: about 10 s is Python and JAX start-up. Ratios against the Fortran job: 4.2x (first run), 6.3x (warm compile cache). The Fortran time is the interval between the start of his job (11:59:18) and the write time of his last 30 Nov history file (12:21:47), from file timestamps: not a timed benchmark. His run wrote hourly history, as did ours. His time includes MPI start-up and reading the parameter file; ours includes Python start-up, setup and compile. The compute share of the Fortran run was not separated. The model step (14 s for two months, 7% of the later run) is small; reading and writing files dominate. Converting the forcing to netCDF (40 s with 16 processes, 5.4 GB) did not speed up the run.
+Phase columns are from one run of each kind (the first run and the last warm-cache run; the netCDF row is its own run). The three runs of a kind differ mostly in the time to write the files (37 to 79 s with the load on the file system).
+
+The phases do not sum to the whole step: about 10 s is Python and JAX start-up. Ratios against the Fortran job: 4.2x (first run), 6.2 to 7.0x (warm compile cache). The Fortran time is the interval between the start of his job (11:59:18) and the write time of his last 30 Nov history file (12:21:47), from file timestamps: not a timed benchmark. His run wrote hourly history, as did ours. His time includes MPI start-up and reading the parameter file; ours includes Python start-up, setup and compile. The compute share of the Fortran run was not separated. The model step (14 s for two months, 7% of the later run) is small; reading and writing files dominate. Converting the forcing to netCDF (40 s with 16 processes, 5.4 GB) did not speed up the run. The compile cache, the number of reader processes and the netCDF forcing do not change the output: the netCDF, warm-cache run is bit-identical to the first run in all 1,464 files and every variable.
 
 CPU: 16 cores of a Discover `mil` node took 17 min 55 s for 1 Oct to 30 Nov with 3-hourly history (one run, an earlier configuration).
 

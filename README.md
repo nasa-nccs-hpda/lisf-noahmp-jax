@@ -8,11 +8,11 @@ On the LIS developer's own NLDAS-2 experiment (76,180 tiles, 1 Oct to 1 Dec 2008
 
 | | Result |
 |---|---|
-| Speed, one A100 | **3 min 35 s** on later runs (compile cache on), **5 min 19 s** on the first run: **6.3x / 4.2x** the Fortran. The model step itself is 14 s; the rest is reading and writing files. |
+| Speed, one A100 | **3 min 12 s to 3 min 38 s** on later runs (compile cache on; three runs), **5 min 19 s to 5 min 27 s** on the first run (three runs): **6 to 7x** and **4.2x** the Fortran. The model step itself is 14 s; the rest is reading and writing files. |
 | Agreement | weather input bit-identical; typical tile at float32 rounding level (p99: snow water equivalent 0.0017 mm, soil temperature 0.0061 K, latent heat 0.015 W/m2); rare worst tiles larger (6.6 mm, 9.6 K), in the northern snow zone |
 | Coverage | everything his run uses is ported and tested; what else is ported is listed file by file in `docs/PORT_INVENTORY.md` |
 
-One run per row; the Fortran time is read from the write times of his history files, not a timed benchmark; his run wrote hourly history and so did ours. Details, caveats and the maps: `docs/USER_MANUAL.md` sections 6 and 7, `docs/reports/RESULTS.md`.
+Three runs of each kind; one Fortran run; the Fortran time is read from the write times of his history files, not a timed benchmark; his run wrote hourly history and so did ours. Details, caveats and the maps: `docs/USER_MANUAL.md` sections 6 and 7, `docs/reports/RESULTS.md`.
 
 ## Where to look
 

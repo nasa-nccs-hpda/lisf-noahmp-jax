@@ -75,10 +75,10 @@ def slides():
                      "Your NLDAS-2 case, your lis.config, 76,180 tiles, 1 Oct to 1 Dec 2008, on one A100, against your 60-rank Fortran job.", 26)
         mw = (W - 2 * MARGIN) / 4
         for i, (v, lab, det, col) in enumerate([
-                ("6.3x", "faster than your Fortran job", "3 min 35 s against 22 min 30 s (later runs, compile cache on). First run: 5 min 19 s, 4.2x.", GREEN),
+                ("6 to 7x", "faster than your Fortran job", "3 min 12 s to 3 min 38 s against 22 min 30 s (later runs, compile cache on). First run: about 5.4 min, 4.2x.", GREEN),
                 ("100%", "of what your run uses is covered", "Coldstart, NLDAS-2 GRIB forcing, Noah-MP 5.0 physics, hourly history: ported and tested.", GREEN),
                 ("bit-identical", "weather input", "Temperature, humidity, pressure, shortwave and longwave: every value, every file. Wind within 2e-6 m/s.", GREEN),
-                ("14 s", "for the model itself", "Of 215 s: the rest is reading forcing and writing files. The model step is 7%.", BLUE)]):
+                ("14 s", "for the model itself", "Of about 200 s: the rest is reading forcing and writing files. The model step is 7%.", BLUE)]):
             _metric(p, MARGIN + i * mw, y + 4, mw - 8, 92, v, lab, det, col)
         cy = y + 108
         _cards(p, MARGIN, cy, CW, 214, "WHY IT IS EASY TO TRY", [
@@ -119,11 +119,11 @@ def slides():
         return p
 
     def s4(n):
-        p, y = _page("Speed: the model is 14 seconds; the files are the rest", "Whole job step, your experiment, one A100 (JAX) and 60 MPI ranks (Fortran). One run each.", 24)
+        p, y = _page("Speed: the model is 14 seconds; the files are the rest", "Whole job step, your experiment, one A100 (JAX, three runs of each kind) and 60 MPI ranks (Fortran, one run). Bars: the last run of each kind.", 24)
         bx, bw = MARGIN + 190, 480.0; sc = bw / 1350.0
         rows = [("Fortran LIS, 60 ranks", [(1350, RULE, "")], "22 min 30 s"),
-                ("JAX, first run", [(16, BLUE, ""), (121, ORANGE, ""), (14, GREEN, ""), (121, AMBER, ""), (37, MUTED, "")], "5 min 19 s   4.2x"),
-                ("JAX, later runs (cache)", [(4, BLUE, ""), (15, ORANGE, ""), (14, GREEN, ""), (103, AMBER, ""), (69, MUTED, "")], "3 min 35 s   6.3x")]
+                ("JAX, first run", [(16, BLUE, ""), (121, ORANGE, ""), (14, GREEN, ""), (121, AMBER, ""), (37, MUTED, "")], "5 min 19-27 s   4.2x"),
+                ("JAX, later runs (cache)", [(4, BLUE, ""), (15, ORANGE, ""), (14, GREEN, ""), (104, AMBER, ""), (46, MUTED, "")], "3 min 12-38 s   6 to 7x")]
         yy = y + 14
         for lab, parts, txt in rows:
             p.text(MARGIN, yy + 6, 180, lab, 11, INK2, True, maxh=16)

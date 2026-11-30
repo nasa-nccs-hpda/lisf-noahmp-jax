@@ -17,7 +17,8 @@ NEUTRAL = {"", "none", "0", "0.0", '"none"', "off"}
 BENIGN = ("Number of ", "Maximum number of ", "Minimum cutoff", "Spatial ", "Temporal ", "Blending", "Output ", "Diagnostic output", "Undefined value",
           "Surface model types", "Open water model", "Running mode", "Forcing attributes",
           "Data assimilation", "Bias estimation", "Perturbations", "Observation perturbation", "State perturbation", "Forcing perturbation",
-          "Landmask", "Slope data", "Aspect data", "Elevation", "LIS domain", "Model restart", "Routing ", "Lake model", "Glacier model")
+          "Landmask", "Slope data", "Aspect data", "Elevation", "LIS domain", "Model restart", "Routing ", "Lake model", "Glacier model",
+          "Map projection", "Landcover data", "Soil texture data", "Albedo data", "Max snow albedo data", "Greenness data", "Template open water")
 
 
 def source_literals():

@@ -4,7 +4,11 @@ import os, datetime as dt
 import numpy as np
 import pytest
 
-pytest.importorskip("pygrib"); eccodes = pytest.importorskip("eccodes")
+pytest.importorskip("pygrib")
+try:
+    import eccodes
+except (ImportError, RuntimeError) as e:     # RuntimeError: the Python package is installed but the ecCodes C library is not found
+    pytest.skip(f"eccodes not usable: {e}", allow_module_level=True)
 import netCDF4 as nc
 from lisf_noahmp_jax.driver import forcing as F
 

@@ -23,6 +23,7 @@ grib = ["pygrib", "eccodes", "eccodeslib"]
 [project.scripts]
 lisf-noahmp-jax = "lisf_noahmp_jax.cli:main"
 lisf-noahmp-jax-check = "lisf_noahmp_jax.driver.example_check:main"
+lisf-noahmp-jax-check-config = "lisf_noahmp_jax.driver.check_config:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

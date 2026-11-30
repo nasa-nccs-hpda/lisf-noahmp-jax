@@ -1,0 +1,97 @@
+"""Check an existing LIS configuration file (lis.config) before running it with this port.
+
+    lisf-noahmp-jax-check-config [-C CASE_DIR] lis.config
+
+Reports (1) settings this port cannot run (errors; exit status 1), (2) settings it reads but that need a file or value it cannot find, and
+(3) settings it never reads although they are switched on, i.e. where changing the key would have no effect here (warnings). Keys with the
+value none/0/empty that the port never reads are not listed. What is and is not ported: docs/PORT_INVENTORY.md.
+The unread-key test is by name: a key counts as read if the port's source contains its text (with or without the 'Noah-MP.5.0 ' prefix)."""
+import argparse, ast, os, sys
+from lisf_noahmp_jax.driver.config import Config
+
+SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PREFIXES = ("Noah-MP.5.0 ", "Noah-MP.4.0.1 ")
+NEUTRAL = {"", "none", "0", "0.0", '"none"', "off"}
+# keys that describe LIS bookkeeping (tiling, interpolation, output layout, parallel layout, DA/perturbation set-up that is switched off) and
+# whose value does not change what a one-tile-per-cell offline run computes; listing them would bury the keys that matter
+BENIGN = ("Number of ", "Maximum number of ", "Minimum cutoff", "Spatial ", "Temporal ", "Blending", "Output ", "Diagnostic output", "Undefined value",
+          "Surface model types", "Surface model output", "Open water model", "Running mode", "Forcing variables list", "Forcing attributes",
+          "Data assimilation", "Bias estimation", "Perturbations", "Observation perturbation", "State perturbation", "Forcing perturbation",
+          "Landmask", "Slope data", "Aspect data", "Elevation", "LIS domain", "Model output", "Model restart", "Routing ", "Lake model", "Glacier model")
+
+
+def source_literals():
+    """All string constants of the package, including the constant parts of f-strings."""
+    lits = set()
+    for root, _, files in os.walk(SRC):
+        for f in files:
+            if f.endswith(".py") and f != "check_config.py":
+                for n in ast.walk(ast.parse(open(os.path.join(root, f)).read())):
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                        lits.add(n.value.strip())
+    return lits
+
+
+def check(cfg_path, case_dir=None):
+    """Returns (errors, warnings), lists of strings."""
+    c = Config(cfg_path); err, warn = [], []
+    base = os.path.abspath(case_dir or os.path.dirname(os.path.abspath(cfg_path)))
+    val = lambda k, d="": c.d.get(k, d).split("#")[0].strip().strip('"')
+
+    if val("Running mode") not in ("retrospective", ""):
+        err.append(f"Running mode {val('Running mode')!r}: only retrospective runs are ported")
+    if val("Land surface model") != "Noah-MP.5.0":
+        err.append(f"Land surface model {val('Land surface model')!r}: only Noah-MP.5.0 is supported")
+    src = val("Met forcing sources")
+    if not (src.startswith("NLDAS2") or src == "MERRA2"):
+        err.append(f"Met forcing sources {src!r}: only 'NLDAS2 netcdf', 'NLDAS2 grib' and 'MERRA2' are ported")
+    if val("Number of nests", "1") not in ("1", ""):
+        err.append("Number of nests > 1 is not ported")
+    r = val("Routing model", "none").lower()
+    if r not in ("none", "hymap2"):
+        err.append(f"Routing model {r!r}: only none and HYMAP2 exist in this port (HYMAP2 is not part of the validated claim)")
+    da = val("Data assimilation algorithm", "none").lower()
+    if da not in ("none", "enkf"):
+        err.append(f"Data assimilation algorithm {da!r}: only EnKF (soil moisture) exists in this port, not validated for Noah-MP 5.0")
+    if val("Forcing perturbation algorithm", "none").lower() not in ("none", "gmao scheme"):
+        err.append(f"Forcing perturbation algorithm {val('Forcing perturbation algorithm')!r}: only 'GMAO scheme' is ported")
+    for k in ("State perturbation algorithm", "Observation perturbation algorithm"):
+        if val(k, "none").lower() not in ("none", "gmao scheme"):
+            err.append(f"{k} {val(k)!r} is not ported")
+    for k in ("Number of ensembles per tile",):
+        if val(k, "1") not in ("1",) and r == "hymap2":
+            err.append("routing with more than one ensemble member is not ported")
+    if val("Start mode", "coldstart") not in ("coldstart", "restart"):
+        err.append(f"Start mode {val('Start mode')!r}: only coldstart and restart are ported")
+
+    if not err:                                   # option values and files: the port's own checks, run without running the model
+        try:
+            from lisf_noahmp_jax.driver.params_mp50 import SetupMP50
+            SetupMP50(os.path.abspath(cfg_path), base)
+        except Exception as e:                    # noqa: BLE001  (report whatever the setup raises: unsupported option, missing file or key)
+            err.append(f"setup: {type(e).__name__}: {e}")
+
+    lits = source_literals()
+    for k, v in c.d.items():
+        v0 = v.split("#")[0].strip()
+        read = k in lits or any(k.startswith(p) and k[len(p):] in lits for p in PREFIXES) or any(k.startswith(p) and k[len(p) - 1:] in lits for p in PREFIXES)
+        if not read and v0.lower() not in NEUTRAL and not k.startswith(BENIGN):
+            warn.append(f"{k}: {v0}   (not read by this port; changing it has no effect here)")
+    return err, warn
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("config"); ap.add_argument("-C", "--case-dir", default=None)
+    a = ap.parse_args(argv)
+    err, warn = check(a.config, a.case_dir)
+    for e in err:
+        print("ERROR  ", e)
+    for w in warn:
+        print("IGNORED", w)
+    print(f"{len(err)} error(s), {len(warn)} setting(s) not read by this port.", "RESULT:", "CANNOT RUN AS IS" if err else "OK to run")
+    sys.exit(1 if err else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -2,6 +2,29 @@
 
 Noah-MP 5.0 from NASA's Land Information System Framework (LISF 7.8, Fortran), rewritten in JAX and checked against the real Fortran LIS. A research prototype by one person with an AI assistant; it has not been reviewed by anyone who knows LIS or Noah-MP. Delivered as a tarball.
 
+## Two ways in
+- **You already run LIS and have a `lis.config`:** go to "If you already run LIS" below. Your configuration file is the input; there is no new format.
+- **You want to see it work first:** go to "Start here" (the 5-day example).
+
+## If you already run LIS
+The port reads the same `lis.config` that LIS reads (plus the same parameter file from LDT and the same `NoahmpTable.TBL`), and writes LIS-style history files, so a run is set up the way you set up LIS: edit the dates, forcing directory and options in `lis.config`. The *case directory* is the directory your relative paths (parameter file, tables, forcing) refer to.
+```bash
+lisf-noahmp-jax-check-config -C <case directory> <your lis.config>     # first: what cannot run, what is ignored
+lisf-noahmp-jax -C <case directory> <your lis.config>                  # then run
+```
+(From a checkout: `uv run --project <repository> <command>`.) The checker prints `ERROR` for settings the port cannot run and `IGNORED` for settings it never reads. **The run itself ignores unknown keys silently**, so check first: a key that is switched on but not read changes nothing here.
+
+| In your `lis.config` | Supported |
+|---|---|
+| `Land surface model` | `Noah-MP.5.0` (4.0.1 runs through the same code but is not part of the claim) |
+| `Running mode`, `Start mode` | `retrospective`; `coldstart` and `restart` |
+| `Met forcing sources` | `NLDAS2 netcdf`, `NLDAS2 grib`, `MERRA2` |
+| Noah-MP 5.0 physics options | most; soil configuration 1, urban 0 and irrigation 0 only; surface runoff option 5 (MMF) not ported. Full table: `docs/PORT_INVENTORY.md` section 4 |
+| Ensembles, forcing perturbation, EnKF soil-moisture assimilation, HYMAP2 routing | present, **not validated against the Fortran for Noah-MP 5.0**; not in the claims below |
+| Other land models, forcings, run modes, LDT, LVT, parallel (MPI) runs | not ported |
+
+Your own case, Fortran output to compare with, and how to read the comparison: `compare_hist.py` and step 4 below. The complete list of what is and is not ported, by Fortran file and by line count, with a map in both directions between the JAX code and the Fortran: **`docs/PORT_INVENTORY.md`**.
+
 ## Start here: run it and check it
 
 Everything below is in this README. Run it **on a compute node, not a login node** (login nodes limit memory and CPU time, and a login node cannot see a GPU). The CPU and GPU steps are identical; the GPU is only faster. You need `uv` (https://docs.astral.sh/uv/) and network access to PyPI for the first install (on clusters where compute nodes have no network, run the `uv sync` line on the login node first).
@@ -51,7 +74,7 @@ Configs `configs/conus_mp5_60d/`, jobs `scripts/slurm/gpu_conus_mp5_60d_*.sbatch
 Details and every table: `docs/reports/`. One run per configuration; baselines are our own Fortran builds. Your own Fortran wall time on your case is the missing baseline.
 
 ## What it is not
-Not all of LIS: no LDT/LVT, two forcings (NLDAS-2, MERRA-2), no VIC, CLM2, RUC or JULES, single process. Seasons tested: Feb to Jul 2017, one SGP year, Oct to Nov 2008. 5.0 fluxes are compared on CONUS Feb to Apr only. Gate status and open items: `docs/PORT_ASSURANCE.md`. Earlier work on Noah, Mosaic, CLSM and Noah-MP 3.6 is in the git tag `archive-2026-11-16`, not in this tree.
+Not all of LIS: no LDT/LVT, two forcings (NLDAS-2, MERRA-2), no VIC, CLM2, RUC or JULES, single process. Seasons tested: Feb to Jul 2017, one SGP year, Oct to Nov 2008. 5.0 fluxes are compared on CONUS Feb to Apr only. What is ported, file by file: `docs/PORT_INVENTORY.md`. Gate status and open items: `docs/PORT_ASSURANCE.md`. Earlier work on Noah, Mosaic, CLSM and Noah-MP 3.6 is in the git tag `archive-2026-11-16`, not in this tree.
 
 ## Layout
 | Path | Purpose |
@@ -63,7 +86,7 @@ Not all of LIS: no LDT/LVT, two forcings (NLDAS-2, MERRA-2), no VIC, CLM2, RUC o
 | `configs/` | LIS configs of the headline runs |
 | `scripts/adapt/`, `scripts/discover/`, `scripts/slurm/` | job scripts: your case on Discover, CONUS runs and Fortran references (paths are environment variables, `docs/DATA_AND_PATHS.md`) |
 | `tools/` | replay harness, patches for the Fortran build copy, comparison tools |
-| `docs/` | assurance gates, reports, owner slides, handoff record |
+| `docs/` | port inventory (what is ported), assurance gates, reports, owner slides, handoff record |
 
 ## Licence
 Apache-2.0 for the project's code (`LICENSE`); the Noah-MP translation is also under the UCAR Noah-MP agreement (`licenses/UCAR-Noah-MP-LICENSE.txt`): no sale, keep `NOTICE` with every copy. Working rules for contributors: `AGENTS.md`, `CONTRIBUTING.md`.

@@ -4,7 +4,7 @@ Run (CPU, one core; JAX compiles on every case, so it is slow):
 ```
 PYTHONPATH=src JAX_PLATFORMS=cpu python -m pytest tests -q -rs
 ```
-39 tests (Noah-MP 5.0 and 4.0.1 only after the 2026-11-16 cleanup; about 15 min on a GPU node, 30 min on one CPU core). Use `-rs` to see skip reasons.
+39 tests (Noah-MP 5.0 and 4.0.1 only after the 2026-11-16 cleanup; about 15 min on a GPU node, 30 min on one CPU core). Use `-rs` to see skip reasons. `conftest.py` forces the CPU (limits were fixed on CPU); `LISFJAX_TEST_PLATFORM=gpu` overrides and makes two snow replays miss their FSA limits by float32 rounding.
 
 | File | What it checks | Reference data | Limits |
 |---|---|---|---|

@@ -10,7 +10,7 @@ import argparse, ast, os, sys
 from lisf_noahmp_jax.driver.config import Config
 
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PREFIXES = ("Noah-MP.5.0 ", "Noah-MP.4.0.1 ")
+PREFIXES = ("Noah-MP.5.0 ",)
 NEUTRAL = {"", "none", "0", "0.0", '"none"', "off"}
 # keys that describe LIS bookkeeping (tiling, interpolation, output layout, parallel layout, DA/perturbation set-up that is switched off) and
 # whose value does not change what a one-tile-per-cell offline run computes; listing them would bury the keys that matter
@@ -32,7 +32,7 @@ def source_literals():
     return lits
 
 
-HINTS = {"Model output attributes file": "the port always writes its fixed variable set (docs/USER_GUIDE.md, section 3)",
+HINTS = {"Model output attributes file": "the port always writes its fixed variable set (docs/USER_MANUAL.md, section 4)",
          "Forcing variables list file": "the port always reads the NLDAS-2 / MERRA-2 variables it needs",
          "Noah-MP.5.0 domain resolution dy": "only dx is used; cells are taken as square"}
 

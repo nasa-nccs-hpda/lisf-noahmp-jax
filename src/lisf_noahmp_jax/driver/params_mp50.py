@@ -1,14 +1,14 @@
 """Tile/parameter setup for Noah-MP 5.0 from an LDT parameter file, mirroring NoahMP50_readcrd, NoahmpReadTableMod (NoahmpTable.TBL ->
 NoahmpIO%*_TABLE) and TRANSFER_MP_PARAMETERS_NEW (NoahMP50_setup.F90: LisNoahmpParam_type per tile). One tile per grid cell (dominant land
-cover). Everything the 4.0.1 setup does for the dveg 4 style configuration applies; the 5.0 table merges MPTABLE, SOILPARM and GENPARM."""
+cover)."""
 import re
 import numpy as np
 import netCDF4 as nc
 from . import mp_tables as T
-from .params_mp import SetupMP, NL
 from .config import Config
 
 f32 = np.float32
+NL = 7                      # snow layers (3) + soil layers (4)
 LANDUSE = {"IGBPNCEP": "modis", "USGS": "usgs", "UMD": "modis"}
 OPTKEYS = [("dveg", "dynamic vegetation option"), ("crs", "canopy stomatal resistance option"),
            ("btr", "soil moisture factor for stomatal resistance"), ("runsrf", "surface runoff option"),
@@ -128,7 +128,7 @@ def read_table50(path, scheme):
     return d
 
 
-class SetupMP50(SetupMP):
+class SetupMP50:
     def __init__(self, cfg_path, base_dir="."):
         self.cfg = c = Config(cfg_path)
         self.base = base_dir
@@ -164,7 +164,7 @@ class SetupMP50(SetupMP):
         d.close()
         self.lcscheme = scheme
         self.tab = T50 = read_table50(P(c.s(f"{M} parameter table")), scheme)
-        # names used by the shared 4.0.1 code paths
+        # names the stepper and the tile builder use
         self.veg = {"ISURBAN": T50["ISURBAN"], "ISWATER": T50["ISWATER"], "ISBARREN": T50["ISBARREN"], "ISICE": T50["ISICE"],
                     "ISCROP": T50["ISCROP"], "EBLFOREST": T50["EBLFOREST"], "SLA": T50["SLA"],
                     "LOW_DENSITY_RESIDENTIAL": -1, "HIGH_DENSITY_RESIDENTIAL": -1, "HIGH_INTENSITY_INDUSTRIAL": -1}
@@ -193,6 +193,31 @@ class SetupMP50(SetupMP):
             dd = nc.Dataset(self.nc_path)
             self.td_fraction = np.array(dd["TD_FRACTION"][:])[self.rows, self.cols].astype(f32)
             dd.close()
+
+    def build_tiles(self):
+        d = nc.Dataset(self.nc_path)
+        lc = np.array(d["LANDCOVER"][:]); tx = np.array(d["TEXTURE"][:])
+        nr, ncol = lc.shape[1:]
+        self.nr, self.nc = nr, ncol
+        lat = np.array(d["lat"][:]); lon = np.array(d["lon"][:])
+        landmask = np.array(d["LANDMASK"][:]) > 0.5
+        water = self.veg["ISWATER"]
+        lcl = lc.copy()
+        for wc in (water, 21):          # water classes are open-water tiles, not LSM tiles
+            if wc <= lcl.shape[0]:
+                lcl[wc - 1] = -1.0
+        dom = lcl.argmax(0) + 1
+        rows, cols = np.nonzero(landmask)
+        self.rows, self.cols = rows, cols
+        self.glat1d, self.glon1d = lat[:, 0].astype(f32), lon[0, :].astype(f32)
+        self.lat, self.lon = lat[rows, cols].astype(f32), lon[rows, cols].astype(f32)
+        self.ntile = n = len(rows)
+        self.vegt = dom[rows, cols].astype(np.int32)
+        self.soiltyp = (tx.argmax(0) + 1)[rows, cols].astype(np.int32)
+        self.tbot = np.array(d["TBOT"][:])[rows, cols].astype(f32)
+        self.green = np.array(d["GREENNESS"][:])[:, rows, cols].astype(f32)        # (12, ntile) fractions
+        self.static = {k: np.array(d[k][:])[rows, cols].astype(f32) for k in ("ELEVATION",)}
+        self.build_param()
 
     def build_param(self):
         if self.o["dveg"] in (7, 8, 9):                 # input LAI: monthly LAI climatology of the LDT file ('LAI data source: LDT')
@@ -247,8 +272,83 @@ class SetupMP50(SetupMP):
         self.fvgmax = (np.max(self.green * f32(100.0), axis=0) / f32(100.0)).astype(f32)
         self.zsoil = -np.cumsum(self.sldpth).astype(f32)
 
+    def _base_initial_state(self):
+        """NoahMP50_coldstart + NOAHMP_INIT (no initial snow). Arrays have a leading tile axis."""
+        n, c, v, s = self.ntile, self.init, self.veg, self.soil
+        one = lambda x: np.full(n, x, f32)
+        isl = self.soiltyp - 1
+        iv = self.vegt - 1
+        tsk = c["tskin"]
+        st = {}
+        tslb = np.tile(np.array(c["tslb"], f32), (n, 1))
+        smc = np.tile(np.array(c["smc"], f32), (n, 1))
+        smcmax = self.par["SMCMAX"]          # same table values as SMCMAX_TABLE(ISLTYP) except urban overrides
+        smcmax_t = np.tile(s["SMCMAX"][isl][:, None], (1, 4))
+        smc = np.minimum(smc, smcmax_t)
+        HLICE, GRAV, T0 = f32(3.335e5), f32(9.80616), f32(273.16)
+        bexp, psisat = s["BEXP"][isl][:, None], s["PSISAT"][isl][:, None]
+        with np.errstate(all="ignore"):
+            fk = (((HLICE / (GRAV * (-psisat))) * ((tslb - T0) / tslb)) ** (f32(-1.0) / bexp)) * smcmax_t
+        fk = np.maximum(fk, f32(0.02))
+        sh2o = np.where(tslb < 273.149, np.minimum(fk, smc), smc).astype(f32)
+        st["SMH2O"], st["SMC"], st["STC"] = sh2o, smc.astype(f32), None
+        lai0 = np.maximum(f32(c["lai"]), f32(0.05))
+        bare = np.isin(self.vegt, [v["ISBARREN"], v["ISICE"], v["ISURBAN"], v["ISWATER"]])
+        st["PLAI"] = np.where(bare, f32(0), lai0).astype(f32)
+        st["PSAI"] = np.where(bare, f32(0), np.maximum(f32(0.1) * lai0, f32(0.05))).astype(f32)
+        st["STC"] = np.concatenate([np.zeros((n, 3), f32), tslb], 1)        # snow layers 0, soil layers
+        zs = np.concatenate([np.zeros(3, f32), self.zsoil])
+        st["ZSNSO"] = np.tile(zs, (n, 1))
+        st["SNICE"], st["SNLIQ"] = np.zeros((n, 3), f32), np.zeros((n, 3), f32)
+        st["ISNOW"] = np.zeros(n, np.int32)
+        st["TV"], st["TG"] = one(tsk), one(tsk)
+        st["TAH"], st["EAH"] = one(tsk), one(2000.0)
+        st["CM"], st["CH"] = one(0.0), one(0.0)
+        for k in ("FWET CANLIQ CANICE QSNOW SNDPTH SWE SNEQVO WSLAKE TAUSS SMCWTD DEEPRECH RECH GDD SFCRUNOFF UDRRUNOFF "
+                  "ACSNOM ACSNOW").split():
+            st[k] = one(0.0)
+        st["GRAIN"] = one(1e-10)
+        # NOAHMP_INIT carbon pools (not used by dveg=4, but part of the LIS restart)
+        masslai = f32(1000.) / np.maximum(v["SLA"][iv], f32(1.0))
+        st["LFMASS"] = np.where(bare, f32(0), st["PLAI"] * masslai).astype(f32)
+        st["STMASS"] = np.where(bare, f32(0), st["PSAI"] * (f32(1000.) / f32(3.0))).astype(f32)
+        for k, val in (("RTMASS", 500.0), ("WOOD", 500.0), ("STBLCP", 1000.0), ("FASTCP", 1000.0)):
+            st[k] = np.where(bare, f32(0), f32(val)).astype(f32)
+        st["SMOISEQ"] = np.zeros((n, 4), f32)
+        st["ALBOLD"] = one(0.65)
+        wa = f32(4900.0)
+        st["WA"], st["WT"] = one(wa), one(wa)
+        st["ZWT"] = one((f32(25.0) + f32(2.0)) - wa / f32(1000) / f32(0.2))
+        # land-ice tiles (NOAHMP_INIT + snow_init): ice starts all frozen with >= 10 mm snow
+        g = self.vegt == v["ISICE"]
+        if g.any():
+            st["SMC"][g] = f32(1.0); st["SMH2O"][g] = f32(0.0)
+            tslb_g = np.minimum(tslb[g], f32(263.15))
+            tg0 = f32(tsk) if not (tsk > 273.15) else f32(273.15)       # snow > 0 and tsk > 273.15 -> 273.15
+            st["TV"][g] = tg0; st["TG"][g] = tg0; st["TAH"][g] = tg0
+            swe = f32(10.0); snodep = f32(swe * f32(0.01))
+            st["SWE"][g] = swe; st["SNDPTH"][g] = snodep
+            # snow_init for snodep = 0.1 (two layers of 0.05 m); other depths not needed for the 10 mm start
+            assert abs(snodep - 0.1) < 1e-6
+            ng = int(g.sum())
+            stc_g = np.zeros((ng, NL), f32)
+            stc_g[:, 3:] = tslb_g
+            stc_g[:, 1:3] = tg0
+            st["STC"][g] = stc_g
+            st["ISNOW"][g] = -2
+            dzs = np.array([0.0, 0.05, 0.05], f32)
+            snice = np.zeros((ng, 3), f32); snice[:, 1:] = f32(1.0) * f32(0.05) * (swe / snodep)
+            st["SNICE"][g] = snice
+            zs = np.zeros((ng, NL), f32)
+            zs[:, 1] = -dzs[1]; zs[:, 2] = zs[:, 1] - dzs[2]
+            dzsoil = np.concatenate([[self.zsoil[0]], np.diff(self.zsoil)]).astype(f32)
+            for k in range(4):
+                zs[:, 3 + k] = zs[:, 2 + k] + dzsoil[k]
+            st["ZSNSO"][g] = zs
+        return st
+
     def initial_state(self):
-        st = super().initial_state()
+        st = self._base_initial_state()
         bare = np.isin(self.vegt, [self.tab["ISBARREN"], self.tab["ISICE"], self.tab["ISURBAN"], self.tab["ISWATER"]])
         st["STMASS"] = np.where(bare, f32(0), (st["PSAI"] * f32(1000.0)) / f32(3.0)).astype(f32)      # NoahMP50 coldstart: XSAI*1000/3 (left to right)
         if self.o.get("crop", 0) > 0:                                                                  # NoahMP50_coldstart: grain, GDD and growth stage start at 0

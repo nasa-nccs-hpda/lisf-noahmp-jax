@@ -88,5 +88,5 @@ print("\n## JAX function -> Fortran modules\n\n| JAX function (physics/noahmp50_
 for f in sorted(rev, key=lambda x: min(i for i, d in enumerate(re.findall(r"def (\w+)", open(os.path.join(phys, "noahmp50_jax.py")).read())) if d == x)):
     print(f"| `{f}` | {', '.join(m[:-3] if m.endswith('Mod') else m for m in rev[f])} |")
 none = sorted(defs - set(rev))
-print("\nJAX functions with no Fortran module mapped (helpers: indexing, selects, solvers shared by several modules, or 4.0.1-style routines named differently):", ", ".join(f"`{f}`" for f in none))
+print("\nJAX functions with no Fortran module mapped (helpers: indexing, selects, solvers shared by several modules, or routines named differently from the Fortran):", ", ".join(f"`{f}`" for f in none))
 print("\nNames in the module table that are not functions of noahmp50_jax.py (check):", bad or "none")

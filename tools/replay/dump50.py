@@ -1,5 +1,5 @@
-"""Adapter: Noah-MP 5.0 dump (lis_patches/make_noahmp50_hook.py, names of NoahmpIO / LisNoahmpParam_type) -> the 4.0.1 dump layout of lis/dumpio_mp.py
-(names of the 4.0.1 driver arguments), so that lis/replay_mp.py can replay 5.0 calls through the JAX port and show where the physics differ.
+"""Adapter: Noah-MP 5.0 dump (lis_patches/make_noahmp50_hook.py, names of NoahmpIO / LisNoahmpParam_type) -> the common dump layout of tools/replay/dumpio_mp.py
+(names of the driver arguments), so that tools/replay/replay_mp.py can replay 5.0 calls through the JAX port and show where the physics differ.
 Mappings follow ForcingVarInTransferMod, ConfigVarInTransferMod, EnergyVarInTransferMod, WaterVarInTransferMod and BiochemVarInTransferMod of the 5.0 LIS driver."""
 import os
 import numpy as np
@@ -18,7 +18,7 @@ _load_raw = dumpio_mp.load            # the real loader (replay_mp50.py replaces
 
 def load50(dirpath, max_records=None, start=0, idx=None):
     pre, post = _load_raw(dirpath, max_records, start, idx)
-    pre, post = to401(pre, post, table_path(dirpath))
+    pre, post = to_common_layout(pre, post, table_path(dirpath))
     if not os.environ.get("DUMP50_KEEP_ICE"):                          # land-ice points go through NoahmpMainGlacier in 5.0 (separate JAX module)
         keep = pre["VEGTYP"] != pre["p_ISICE"]
         pre = {k: v[keep] for k, v in pre.items()}; post = {k: v[keep] for k, v in post.items()}
@@ -38,7 +38,7 @@ def table_path(dirpath):
     return TABLE
 
 
-def to401(a, b, table=TABLE):
+def to_common_layout(a, b, table=TABLE):
     n = len(a["itimestep"])
     g = lambda k: a[k]
     z = lambda: np.zeros(n, f32)
@@ -90,7 +90,7 @@ def to401(a, b, table=TABLE):
     ice = (g("SNICEXY") / np.maximum(g("SNICEXY") + g("SNLIQXY"), 1e-30)).astype(f32)
     layer = np.arange(-2, 1)[None, :]                                  # snow layer index -2..0 -> columns 0..2 of the 3 snow layers
     pre["FICEOLD"] = np.where((layer[:, :] >= (isn[:, None] + 1)) , ice, f32(0.0)).astype(f32)
-    # ---- parameters: LISparam fields keep their 4.0.1 names; soil properties come from the per-layer arrays
+    # ---- parameters: LISparam fields keep their driver names; soil properties come from the per-layer arrays
     for k, v in a.items():
         if k.startswith("p_"):
             pre[k] = v
@@ -127,7 +127,7 @@ def to401(a, b, table=TABLE):
                      ("IRNUMSI", "IRNUMSI"), ("IRNUMMI", "IRNUMMI"), ("IRNUMFI", "IRNUMFI"), ("IRRSPLH", "IRRSPLH"), ("FGEV_PET", "FGEV_PET"), ("FCEV_PET", "FCEV_PET"), ("FCTR_PET", "FCTR_PET")):
         if new in b:
             post[old] = b[new]
-    post["RUNSF"] = b["RUNSFXY"] / dt                                  # 5.0 reports runoff per time step [mm], 4.0.1 [mm/s]
+    post["RUNSF"] = b["RUNSFXY"] / dt                                  # reports runoff per time step [mm]
     post["RUNSB"] = b["RUNSBXY"] / dt
     post["STC"] = np.concatenate([b["TSNOXY"], b["TSLB"]], axis=1)
     post["LH"] = b["LH"]                                               # = FCEV + FGEV + FCTR

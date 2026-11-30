@@ -1,16 +1,16 @@
-"""End-to-end LIS-style Noah-MP 4.0.1 retrospective run in Python/JAX: config + LDT parameter file + NLDAS-2 forcing ->
+"""End-to-end LIS-style Noah-MP 5.0 retrospective run in Python/JAX: config + LDT parameter file + NLDAS-2 forcing ->
 time-averaged / accumulated / instantaneous history files with the variables of the LIS Noah-MP output table."""
 import sys, os, time, datetime as dt
 import numpy as np
 import jax, jax.numpy as jnp
 import jax.experimental
 import netCDF4 as nc
-from lisf_noahmp_jax.driver.params_mp import SetupMP
+from lisf_noahmp_jax.driver.params_mp50 import SetupMP50
 from lisf_noahmp_jax.driver.forcing import NLDAS2, MERRA2
 from lisf_noahmp_jax.driver import model_mp, pert as pertmod
 
 f32 = np.float32
-# name -> (units, standard_name, long_name)   [as written by LIS for Noah-MP.4.0.1]
+# name -> (units, standard_name, long_name)   [as written by LIS for Noah-MP.5.0]
 META = {
     "Swnet": ("W m-2", "surface_net_downward_shortwave_flux", "net downward shortwave radiation"),
     "Lwnet": ("W m-2", "surface_net_downward_longwave_flux", "net downward longwave radiation"),
@@ -187,7 +187,7 @@ def make_chunk(S, step):
             st, diag = step(par, stat, st, raw, tm)
             acc = {k: acc[k] + diag[k] for k in acc}
             cnt = cnt + diag["Albedo_n"]
-            # RHMin bookkeeping (NoahMP401_main): updated when tair is below the running minimum of the interval
+            # RHMin bookkeeping (NoahMP50_main): updated when tair is below the running minimum of the interval
             tair, qair, ps = raw["tair"], raw["qair"], raw["psurf"]
             lower = tair < rh["tmin"]
             es = 611.0 * jnp.exp(2.501E6 / 461.0 * (1. / 273.15 - 1. / tair))
@@ -222,16 +222,15 @@ GLACIER_UNDEF = "TV CANICE CANLIQ EAH TAH FWET WA WT LFMASS RTMASS STMASS WOOD S
 
 
 def write_restart(path, S, st, now):
-    """LIS_RST_NOAHMP401-style restart (same variable names/layout as the Fortran writer)."""
+    """LIS_RST_NoahMP50-style restart (same variable names/layout as the Fortran writer)."""
     st = {k: np.asarray(v) for k, v in st.items()}
     ntl = len(st["SWE"])
     ds = nc.Dataset(path, "w", format="NETCDF4")
     ds.createDimension("ntiles", len(st["SWE"])); ds.createDimension("dim1", 7); ds.createDimension("dim2", 4)   # ensemble members are contiguous tiles
     ds.createDimension("dim3", 3); ds.createDimension("dim4", 1); ds.createDimension("time", 1)
-    v50 = getattr(S, "model", "") == "Noah-MP.5.0"
-    ds.missing_value = f32(-9999.0); ds.title = "LIS land surface model restart (Python/JAX port)"; ds.source = "NoahMP50" if v50 else "NOAHMP401"
+    ds.missing_value = f32(-9999.0); ds.title = "LIS land surface model restart (Python/JAX port)"; ds.source = "NoahMP50"
     g = S.glacier_idx
-    DROP50 = ("SMCWTD", "DEEPRECH", "RECH") if v50 else ()
+    DROP50 = ("SMCWTD", "DEEPRECH", "RECH")
 
     def put(name, a, dims, units):
         x = ds.createVariable(name, "f4", dims); x.units = units; x[:] = np.asarray(a, f32)
@@ -252,13 +251,11 @@ def write_restart(path, S, st, now):
         if name == "WT":
             put("TSNO", st["STC"][:, :3].T, ("dim3", "ntiles"), "K"); put("ZSS", st["ZSNSO"].T, ("dim1", "ntiles"), "m")
             put("SNOWICE", st["SNICE"].T, ("dim3", "ntiles"), "mm"); put("SNOWLIQ", st["SNLIQ"].T, ("dim3", "ntiles"), "mm")
-    if not v50:
-        put("SMOISEQ", st["SMOISEQ"].T, ("dim2", "ntiles"), "m3/m3")
     put("PGS", np.asarray(st["PGS"], f32) if "PGS" in st else np.zeros(ntl, f32), ("ntiles",), "-")
-    if v50:      # 5.0 restart also carries the soil-timestep accumulators (reset at every step when the soil step equals the model step)
-        for nm_ in ("ACC_SSOIL", "ACC_QINSUR", "ACC_QSEVA", "ACC_DWATER", "ACC_PRCP", "ACC_ECAN", "ACC_ETRAN", "ACC_EDIR"):
-            put(nm_, np.zeros(ntl, f32), ("ntiles",), "-")
-        put("ACC_ETRANI", np.zeros((4, ntl), f32), ("dim2", "ntiles"), "-")
+    # the restart also carries the soil-timestep accumulators (reset at every step when the soil step equals the model step)
+    for nm_ in ("ACC_SSOIL", "ACC_QINSUR", "ACC_QSEVA", "ACC_DWATER", "ACC_PRCP", "ACC_ECAN", "ACC_ETRAN", "ACC_EDIR"):
+        put(nm_, np.zeros(ntl, f32), ("ntiles",), "-")
+    put("ACC_ETRANI", np.zeros((4, ntl), f32), ("dim2", "ntiles"), "-")
     la = ds.createVariable("lat", "f4", ("ntiles",)); lo = ds.createVariable("lon", "f4", ("ntiles",))
     la[:] = np.repeat(S.lat, ntl // S.ntile); lo[:] = np.repeat(S.lon, ntl // S.ntile)
     tv = ds.createVariable("time", "f4", ("time",)); tv.units = f"minutes since {now:%Y-%m-%d %H:%M:%S}"; tv[:] = 0.0
@@ -266,12 +263,12 @@ def write_restart(path, S, st, now):
 
 
 def read_restart(path, S, st):
-    """Warm start from a LIS_RST_NOAHMP401 file; returns updated state dict (numpy)."""
+    """Warm start from a LIS_RST_NoahMP50 file; returns updated state dict (numpy)."""
     d = nc.Dataset(path)
     A = lambda k: np.array(d[k][:], f32)
     st = {k: np.array(v) for k, v in st.items()}
     for name, units, key in RST_SCALARS:
-        if name not in d.variables:             # 5.0 restarts have no SMCWTD / DEEPRECH / RECH / SMOISEQ
+        if name not in d.variables:             # restarts have no SMCWTD / DEEPRECH / RECH / SMOISEQ
             continue
         st[key] = A(name).astype(np.int32) if key == "ISNOW" else A(name)
     if "PGS" in st and "PGS" in d.variables:                # dynamic crop model: growth stage
@@ -334,12 +331,9 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     t_all = time.time(); t = time.time()
     from lisf_noahmp_jax.driver.config import Config as _Cfg
     lsm = _Cfg(cfg_path).s("Land surface model")
-    v50 = lsm == "Noah-MP.5.0"
-    if v50:
-        from lisf_noahmp_jax.driver.params_mp50 import SetupMP50
-        S = SetupMP50(cfg_path, base_dir)
-    else:
-        S = SetupMP(cfg_path, base_dir)
+    if lsm != "Noah-MP.5.0":
+        raise ValueError(f"land surface model {lsm!r} is not supported (only Noah-MP.5.0)")
+    S = SetupMP50(cfg_path, base_dir)
     src = S.cfg.s("Met forcing sources")
     P_ = lambda p: p if p.startswith("/") else f"{base_dir}/{p}"
     if src.startswith("NLDAS2"):
@@ -355,11 +349,8 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     rep = (lambda a: np.repeat(a, nens, axis=0)) if nens > 1 else (lambda a: a)
     if nens > 1:
         S.glacier_idx = (S.glacier_idx[:, None] * nens + np.arange(nens)[None, :]).ravel().astype(np.int32)
-    if v50:
-        from ..physics import noahmp50_jax, noahmp50_glacier_jax
-        step = model_mp.make_step(S, jit=False, phys=noahmp50_jax, glac=noahmp50_glacier_jax)
-    else:
-        step = model_mp.make_step(S, jit=False)
+    from ..physics import noahmp50_jax, noahmp50_glacier_jax
+    step = model_mp.make_step(S, jit=False, phys=noahmp50_jax, glac=noahmp50_glacier_jax)
     chunk = make_chunk(S, step)
     FP = None
     if S.cfg.s("Forcing perturbation algorithm").lower() != "none":
@@ -393,7 +384,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     if restart_in:
         st0 = read_restart(restart_in, S, st0)
     else:
-        # coldstart first-step fix-ups (noahmp_driver_401: itimestep == 1)
+        # coldstart first-step fix-ups (noahmp_driver_50: itimestep == 1)
         first = F.at(start + dt.timedelta(seconds=S.dt))
         q2 = first["Qair"] / (f32(1) - first["Qair"])
         st0["EAH"] = (first["PSurf"] * (q2 / (f32(0.622) + q2))).astype(f32)

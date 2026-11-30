@@ -1,4 +1,4 @@
-"""Loader for the Noah-MP 4.0.1 dump (jaxdump_mp.bin + layout files written by lis_patches/jaxdump_mp_mod.F90)."""
+"""Loader for the Noah-MP dump (jaxdump_mp.bin + layout files written by lis_patches/jaxdump_mp_mod.F90)."""
 import numpy as np
 
 

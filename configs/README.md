@@ -1,6 +1,6 @@
 # Configurations of the headline runs
 
-The LIS configuration files behind the CONUS tables in `docs/reports/BENCHMARKS.md` and the flux, restart and MPI reports (Gate G8: configs in the repository).
+The LIS configuration files behind the CONUS tables in `docs/reports/RESULTS.md` and the flux, restart and MPI reports (Gate G8: configs in the repository).
 
 | Directory | Files | Used for |
 |---|---|---|

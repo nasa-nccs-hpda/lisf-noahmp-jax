@@ -1267,6 +1267,10 @@ grib = [
     { name = "eccodeslib", version = "2.50.0.34", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pygrib" },
 ]
+plot = [
+    { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
 slides = [
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -1284,6 +1288,7 @@ requires-dist = [
     { name = "eccodeslib", marker = "extra == 'grib'" },
     { name = "jax", specifier = ">=0.5,<0.6" },
     { name = "jax", extras = ["cuda12"], marker = "extra == 'gpu'", specifier = ">=0.5,<0.6" },
+    { name = "matplotlib", marker = "extra == 'plot'" },
     { name = "matplotlib", marker = "extra == 'slides'" },
     { name = "netcdf4" },
     { name = "numpy" },
@@ -1292,7 +1297,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'test'" },
     { name = "reportlab", marker = "extra == 'slides'" },
 ]
-provides-extras = ["gpu", "test", "slides", "grib"]
+provides-extras = ["gpu", "test", "slides", "grib", "plot"]
 
 [[package]]
 name = "matplotlib"

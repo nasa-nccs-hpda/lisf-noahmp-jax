@@ -1,8 +1,8 @@
 """Regression tests: the JAX column physics must reproduce the recorded outputs of the real LIS (GNU 14, serial, float32) on a seeded random
-sample of 500-700 SFLX calls per model (data/ built by make_test_data.py). Thresholds are on the 99th percentile of the absolute error
+sample of 150-850 SFLX calls per case (data/ built by make_test_data.py). Thresholds are on the 99th percentile of the absolute error
 (maxima are not meaningful for float32 freeze/thaw tiles, see STATUS_20261022.md section 3) and are about 5-10 times the values measured on
 2026-10-22, so a real change of the physics fails and rounding-level noise does not.
-run:  JAX_PLATFORMS=cpu python3 -m pytest -q tests          (about 31 min on one CPU core: Noah-MP 4.0.1 option variants + Noah-MP 5.0 cases)"""
+run:  JAX_PLATFORMS=cpu python3 -m pytest -q tests          (about 15 to 30 min)"""
 import os
 import pytest
 import replay_cases as R
@@ -22,31 +22,7 @@ def check(stats, limits):
         assert s["p99"] <= lim, f"{k}: p99 error {s['p99']:.3g} above {lim:g}"
 
 
-@pytest.fixture(scope="module")
-def mp401():
-    return R.noahmp("401", os.path.join(HERE, "data", "noahmp401"))[0]
-
-
-def test_noahmp401(mp401):
-    check(mp401, MP)
-    assert mp401["ISNOW"]["max"] == 0.0
-
-
-# Noah-MP option variants (data/noahmp401_<tag>: 266 recorded calls each, recorded with the option changed in lis.config).
-# Same p99 limits as the default case; the loosened ones are measured differences of the Fortran/JAX pair, not tuned to pass:
-#  - 401 sfc=2 and stc 2/3 move the surface fluxes of the snow tiles a little more than the default case
-MP_LOOSE_401 = dict(MP, TV=5e-2, TG=1e-2, FSH=0.2, SSOIL=0.2, FIRA=0.1)
-VARIANTS = [("401", t, MP) for t in ("run2", "run3", "run4", "frz2", "inf2", "crs2", "dveg3", "dveg1")] + \
-           [("401", "sfc2", MP_LOOSE_401), ("401", "stc2", MP_LOOSE_401), ("401", "stc3", MP_LOOSE_401)]
-
-
-@pytest.mark.parametrize("ver,tag,limits", VARIANTS, ids=[f"mp{v}-{t}" for v, t, _ in VARIANTS])
-def test_noahmp_option(ver, tag, limits):
-    stats = R.noahmp(ver, os.path.join(HERE, "data", f"noahmp{ver}_{tag}"))[0]
-    check(stats, limits)
-
-
-# Noah-MP 5.0 (ported 2026-10-24): CONUS 3 h and SGP day-1 dumps of the 5.0 driver (data/noahmp50*), land points and land-ice points
+# Noah-MP 5.0: CONUS 3 h and SGP day-1 dumps of the 5.0 driver (data/noahmp50*), land points and land-ice points
 MP50 = {k: v for k, v in dict(MP, TV=2e-2, TG=5e-3, FSH=1e-1, SSOIL=1e-1, FIRA=5e-2, SWE=1e-5).items() if k not in ("FCTR", "FGEV", "FSNO")}
 GLA50 = dict(TG=1e-3, FIRA=1e-3, FSH=1e-3, SSOIL=1e-3, FSA=1e-4, STC=1e-2, SWE=1e-5, SNDPTH=1e-6, SNICE=1e-4, TAUSS=1e-8, ZSNSO=1e-5, T2MB=1e-3)
 

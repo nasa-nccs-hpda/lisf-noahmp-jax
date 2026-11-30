@@ -1,6 +1,5 @@
-"""JAX port of the Noah-MP 4.0.1 land-ice branch (NOAHMP_GLACIER and callees) for the option set glacier option 1
-(phase change in the ice layers), snow albedo 1|2, snf 1-3, tbot 1|2, stc 1.
-Source: lis/surfacemodels/land/noahmp.4.0.1/phys/module_sf_noahmp_glacier_401.F90. Layer conventions as in noahmp401_jax."""
+"""JAX port of the Noah-MP 5.0 land-ice branch (NOAHMP_GLACIER and callees) for the option set glacier option 1 (phase change in the ice layers),
+snow albedo 1|2, snf 1-3, tbot 1|2, stc 1. Tested against recorded Noah-MP 5.0 land-ice calls (tests/data/noahmp50_ice). Layer conventions as in noahmp50_jax."""
 import jax
 import jax.numpy as jnp
 from .noahmp50_jax import *          # constants, helpers
@@ -40,7 +39,7 @@ def thermoprop(isnow, dt, snowh, snice, snliq, dz):
 
 
 def radiation(P, o, dt, tg, sneqvo, sneqv, cosz, qsnow, solad, solai, albold, tauss):
-    SWEMX = P["SWEMX"]                                  # 4.1: SWE limit from the table (4.0.1: 1 mm)
+    SWEMX = P["SWEMX"]                                  # SWE limit from the table
     dela0 = 1.E-6 * dt
     arg = 5.E3 * (1. / TFRZ - 1. / tg)
     age1 = jnp.exp(arg); age2 = jnp.exp(jnp.fmin(0., 10. * arg))

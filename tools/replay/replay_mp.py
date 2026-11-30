@@ -1,16 +1,11 @@
-"""Open-loop replay of real LIS Noah-MP 4.0.1 NOAHMP_SFLX calls through the JAX port.
-Usage: python lis/replay_mp.py <dumpdir> [max_records] [start]"""
+"""Open-loop replay of real LIS Noah-MP 5.0 NOAHMP_SFLX calls through the JAX port.
+Usage: python tools/replay/replay_mp.py <dumpdir> [max_records] [start]"""
 import sys, time
 import numpy as np
 import jax, jax.numpy as jnp
 import dumpio_mp
 import os
-if os.environ.get("MPVER") == "36":
-    from lisf_noahmp_jax.physics import noahmp36_jax as nm
-elif os.environ.get("MPVER") == "50":
-    from lisf_noahmp_jax.physics import noahmp50_jax as nm
-else:
-    from lisf_noahmp_jax.physics import noahmp401_jax as nm
+from lisf_noahmp_jax.physics import noahmp50_jax as nm
 
 OPT = dict(dveg="IDVEG", crs="IOPT_CRS", btr="IOPT_BTR", run="IOPT_RUN", sfc="IOPT_SFC", frz="IOPT_FRZ", inf="IOPT_INF",
            rad="IOPT_RAD", alb="IOPT_ALB", snf="IOPT_SNF", tbot="IOPT_TBOT", stc="IOPT_STC", rsf="IOPT_RSF", tksno="IOPT_TKSNO", infdv="IOPT_INFDV", tdrn="IOPT_TDRN", irr="IOPT_IRR", irrm="IOPT_IRRM", crop="IOPT_CROP")

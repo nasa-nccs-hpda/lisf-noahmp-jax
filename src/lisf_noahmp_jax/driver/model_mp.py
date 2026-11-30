@@ -1,9 +1,9 @@
-"""One Noah-MP 4.0.1 LIS time step for all tiles in JAX: the NoahMP401_main / noahmp_driver_401 preparation
+"""One Noah-MP 5.0 LIS time step for all tiles in JAX: the NoahMP50_main / noahmp_driver_50 preparation
 (forcing conversion, zenith angle, FICEOLD, first-step coldstart fix-ups), NOAHMP_SFLX, and the output diagnostics."""
 import numpy as np
 import jax, jax.numpy as jnp
-from ..physics import noahmp401_jax as nm
-from ..physics import noahmp401_glacier_jax as ng
+from ..physics import noahmp50_jax as nm
+from ..physics import noahmp50_glacier_jax as ng
 
 f32 = jnp.float32
 DEGRAD = np.float32(3.14159265) / np.float32(180.)
@@ -14,7 +14,7 @@ STATE_ARRAYS = ("STC", "SMH2O", "SMC", "ZSNSO", "SNICE", "SNLIQ")
 
 
 def cosz_julian(lat, lon, julian_day0, gmt):
-    """calc_declin_401. julian_day0: days since Jan 1 (integer-valued float32 scalar); gmt: hours (float32 scalar)."""
+    """calc_declin. julian_day0: days since Jan 1 (integer-valued float32 scalar); gmt: hours (float32 scalar)."""
     julian = julian_day0 + gmt / f32(24.)
     obecl = f32(23.5) * DEGRAD
     sinob = jnp.sin(obecl)
@@ -30,14 +30,13 @@ def cosz_julian(lat, lon, julian_day0, gmt):
 def make_step(S, jit=True, phys=None, glac=None):
     """step(par, stat, st, raw, tm) -> (st, diag): vmapped over tiles.
     stat: dict lat, lon, tbot, fvgmax, vegt (per tile). raw: tair qair swd lwd psurf pcp u v (per tile).
-    tm: dict julian0 (days since Jan 1), gmt (hours), yearlen. phys/glac: the physics modules (default: Noah-MP 4.0.1)."""
+    tm: dict julian0 (days since Jan 1), gmt (hours), yearlen. phys/glac: the physics modules (default: Noah-MP 5.0)."""
     nm_, ng_ = phys or nm, glac or ng
     o = dict(S.o)
     dt = f32(S.dt)
     zsoil = jnp.asarray(S.zsoil)
     zref = f32(0.5) * f32(S.dz8w)
     ISURB = S.veg["ISURBAN"]
-    v50 = getattr(S, "model", "") == "Noah-MP.5.0"      # 5.0: snow cover is a fraction in the history files (4.0.1: percent)
 
     def one(par, x):
         return nm_.sflx_mp(par, x, o)
@@ -96,7 +95,7 @@ def make_step(S, jit=True, phys=None, glac=None):
             undef = jnp.full(len(gidx), -9999.0, f32)
             zg = jnp.zeros(len(gidx), f32)
             for k in ("TV", "CANLIQ", "CANICE", "TAH", "EAH", "FWET", "WA", "WT"):
-                out[k] = out[k].at[gidx].set(zg if (v50 and k in ("CANLIQ", "CANICE")) else undef)     # 5.0 writes zero canopy water on land ice
+                out[k] = out[k].at[gidx].set(zg if k in ("CANLIQ", "CANICE") else undef)     # zero canopy water on land ice
             for k in ("FCEV", "FCTR", "ECAN", "ETRAN", "FVEGMP"):
                 out[k] = out[k].at[gidx].set(zg)
             out["TGB"] = out["TGB"].at[gidx].set(og_["TG"])
@@ -133,7 +132,7 @@ def make_step(S, jit=True, phys=None, glac=None):
             "AvgSurfT": fveg * out["TV"] + (f32(1.0) - fveg) * out["TGB"],
             "Albedo": jnp.where(valid_alb, sal * f32(100.0), 0.0), "Albedo_n": valid_alb.astype(f32),
             "SWE": new["SWE"], "SnowDepth": new["SNDPTH"],
-            "CanopInt": jnp.where(new["CANLIQ"] < -9000.0, -9999.0, new["CANLIQ"] + new["CANICE"]), "Snowcover": out["FSNO"] * f32(1.0 if v50 else 100.0),
+            "CanopInt": jnp.where(new["CANLIQ"] < -9000.0, -9999.0, new["CANLIQ"] + new["CANICE"]), "Snowcover": out["FSNO"],
             "TotalPrecip": raw["pcp"] * dt, "Greenness": fveg,
             "Wind_f": jnp.sqrt(raw["u"] * raw["u"] + raw["v"] * raw["v"]), "Tair_f": raw["tair"],
             "Qair_f": raw["qair"], "Psurf_f": raw["psurf"], "SWdown_f": raw["swd"], "LWdown_f": raw["lwd"],

@@ -1,14 +1,11 @@
 """Replay of the land-ice (VEGTYP == ISICE) calls of the real LIS Noah-MP 5.0 driver (NoahmpMainGlacier) through the JAX land-ice port.
-Usage: GLA=401|50 python lis/replay_gla50.py <dumpdir> [max_records]   (GLA=50 uses noahmp50_glacier_jax.py)"""
+Usage: python tools/replay/replay_gla50.py <dumpdir> [max_records]"""
 import os, sys, time
 import numpy as np
 import jax, jax.numpy as jnp
 os.environ["DUMP50_KEEP_ICE"] = "1"
 import dumpio_mp, dump50
-if os.environ.get("GLA", "50") == "50":
-    from lisf_noahmp_jax.physics import noahmp50_glacier_jax as ng
-else:
-    from lisf_noahmp_jax.physics import noahmp401_glacier_jax as ng
+from lisf_noahmp_jax.physics import noahmp50_glacier_jax as ng
 
 
 def main():

@@ -101,7 +101,7 @@ def wet_snow_family(case, srcdirs, prefix="jaxdump_mp", n_each=120):
     """Noah-MP 5.0 records whose snow layers end the step with a high liquid fraction (CONUS 17 and 24 Mar 2017 dumps of Fortran runs restarted from the real-LIS state of
     00 UTC): n_each records per band of the largest layer liquid fraction (post state) 0.2-0.3, 0.3-0.39 and > 0.39 (the SNLIQMAXFRAC = 0.4 cap binds), half from each
     dump, all with snow layers and land (not land ice). Closes the part of the gap that the 1 Mar set left open: a halved cap changed nothing there because no layer
-    was wetter than 0.2 (mutation M8, docs/reports/independent_test_20261105.md)."""
+    was wetter than 0.2 (mutation M8)."""
     rng = np.random.default_rng(11)
     parts = []
     for srcdir in srcdirs:
@@ -140,14 +140,6 @@ def wet_snow_family(case, srcdirs, prefix="jaxdump_mp", n_each=120):
 
 
 if __name__ == "__main__":
-    mp_family("noahmp401", RUN)
-    # one small data set per Noah-MP option variant (recorded with the option changed in lis.config, 3 h CONUS dumps)
-    V401 = dict(run2="conus_mp401_dump_r2", run3="conus_mp401_dump_r3", run4="conus_mp401_dump_r4", frz2="conus_mp401_dump_frz2",
-                inf2="conus_mp401_dump_inf2", crs2="conus_mp401_dump_crs2", sfc2="conus_mp401_dump_sfc2", stc2="conus_mp401_dump_stc2",
-                stc3="conus_mp401_dump_stc3", dveg3="conus_mp401_dump_dveg3", dveg1="conus_mp401_dump_dveg1")
-    for tag, d in V401.items():
-        mp_family(f"noahmp401_{tag}", f"{RUN}/{d}", n=200)
-    # Noah-MP 5.0 (CONUS 3 h dump, snow tiles first + random; land-ice records separately); dump layout of lis_patches/make_noahmp50_hook.py
     mp_family("noahmp50", f"{RUN}/mp50_dump_conus", n=600)
     mp_family("noahmp50_sgp", f"{RUN}/mp50_dump_sgp", n=400)
     mp_family("noahmp50_ice", f"{RUN}/mp50_dump_conus", n=300, ice=True)

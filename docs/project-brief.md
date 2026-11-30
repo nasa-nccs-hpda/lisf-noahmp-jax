@@ -19,11 +19,11 @@ Status: Partly configured (2026-11-03). Fields marked Unresolved are unknown, no
 
 ## Scope
 
-Users: LIS/Noah-MP owners and customers evaluating GPU land-surface modeling. Deliverables: validated JAX ports with reproducible comparisons. Exclusions: full LIS (MPI, LDT/LVT, other models) unless chosen by the owners.
+Users: LIS/Noah-MP owners and customers evaluating GPU land-surface modeling. Deliverable: a validated JAX port of Noah-MP 5.0 with reproducible comparisons against the Fortran. Out of scope: the rest of LIS (other land models, forcings, run modes, parallel runs) unless chosen by the owners.
 
 ## Acceptance criteria
 
-Defined by the port assurance protocol (docs/PORT_ASSURANCE.md): gates G0-G8, ratification Level 1 reached for Noah-MP 5.0/4.0.1 on named cases (G8 provenance partial: CONUS tables need external data); Level 2-3 need owner review and independent reproduction.
+Defined by the port assurance protocol (docs/PORT_ASSURANCE.md): gates G0-G8, ratification Level 1 reached for Noah-MP 5.0 on named cases (G8 provenance partial: CONUS tables need external data); Level 2-3 need owner review and independent reproduction.
 Distinguish example behavior from the client's required functionality.
 
 ## Decisions and dependencies

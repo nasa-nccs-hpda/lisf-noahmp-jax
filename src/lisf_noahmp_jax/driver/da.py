@@ -1,6 +1,6 @@
-"""Soil-moisture ensemble Kalman filter as configured in LIS (Noah-MP.4.0.1 + 'Synthetic SM' observations, EnKF).
+"""Soil-moisture ensemble Kalman filter as configured in LIS (Noah-MP + 'Synthetic SM' observations, EnKF; not validated against the Fortran for Noah-MP 5.0).
 Mirrors lis/dataassim/algorithm/enkf/{enkf_Mod,enkf_general}.F90, lis/core/LIS_lsmMod.F90 (applyLSMPert),
-LIS_DAobservationsMod.F90 (observation perturbation) and lis/surfacemodels/land/noahmp.4.0.1/da_soilm/*.F90.
+LIS_DAobservationsMod.F90 (observation perturbation) and lis/surfacemodels/land/noahmp.5.0/da_soilm/*.F90.
 All arrays are float32 and the member/layer loops keep the Fortran summation order. Tile axis layout: cell*nens + member."""
 import os
 import numpy as np
@@ -33,7 +33,7 @@ def read_state_attribs(path):
 
 
 def setsoilm(soilm, smc, sh2o, tslb, smcmax, nens, bias_corr=True):
-    """NoahMP401_setsoilm. soilm/smc/sh2o/tslb: (ncell, nens, 4); smcmax: (ncell, nens) table value.
+    """NoahMP50_setsoilm. soilm/smc/sh2o/tslb: (ncell, nens, 4); smcmax: (ncell, nens) table value.
     Returns new (smc, sh2o)."""
     smc = smc.copy(); sh2o = sh2o.copy()
     smth = (smcmax - f32(0.02)).astype(f32)[:, :, None]                     # sm_threshold
@@ -226,7 +226,7 @@ class SoilMoistureDA:
         return v[self.rows, self.cols]
 
     def qc_obs(self, obs, st, last, tg, swe):
-        """NoahMP401_qc_soilmobs; each model quantity is the mean over the tiles (members) of a cell."""
+        """NoahMP50_qc_soilmobs; each model quantity is the mean over the tiles (members) of a cell."""
         smc, sh2o, stc = self._soil(st)
         em = lambda a: (_seq_sum(self._r(a), 1) / f32(self.nens)).astype(f32)
         rainf = (em(last["TotalPrecip"]) / f32(self.S.dt)).astype(f32)

@@ -1,14 +1,13 @@
 """LIS-style front end of the Python/JAX port: reads a LIS configuration file (lis.config), picks the land surface model, and runs the
 period given by the 'Starting ...' / 'Ending ...' keys, writing LIS-style history files under 'Output directory'.
 usage: python -m lisf_noahmp_jax.driver.lis [-C CASE_DIR] lis.config
-Supported 'Land surface model' values: Noah-MP.5.0 (validated) and Noah-MP.4.0.1 (shares the code path). Other models of the earlier port are in the git tag
-archive-2026-11-16. Other keys of the configuration are read only by the model that needs them). Forcing: NLDAS2 netcdf, MERRA2."""
+Supported 'Land surface model': Noah-MP.5.0. Forcing: NLDAS2 (netcdf or grib), MERRA2."""
 import sys, os, datetime as dt, argparse
 from lisf_noahmp_jax.driver.config import Config
 
 
 # LIS restart-file names (LIS_RST_<tag>_YYYYMMDDHHMM.d01.nc) of the models whose runner can read and write restarts
-RST_TAG = {"Noah-MP.4.0.1": "NOAHMP401", "Noah-MP.5.0": "NoahMP50"}
+RST_TAG = {"Noah-MP.5.0": "NoahMP50"}
 
 
 def period(c):
@@ -53,7 +52,7 @@ def main(argv=None):
     else:
         raise SystemExit(f"forcing source {src!r} is not ported")
     tm = {}
-    if model in ("Noah-MP.5.0", "Noah-MP.4.0.1"):
+    if model == "Noah-MP.5.0":
         from lisf_noahmp_jax.driver import run_mp as R
     else:
         raise SystemExit(f"land surface model {model!r} is not ported")

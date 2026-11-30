@@ -36,7 +36,6 @@ Purpose: one repeatable way to say how far a JAX port of a Fortran model can be 
 | Port | G0 | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 | Level |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Noah-MP 5.0 (LIS 7.8 pin) | yes | yes | most options; gaps listed | 60 d independent, 150 d partly from JAX restarts | partial (one-ulp, 46-50/200 overlap) | yes (2026-11-17): NaN/range/energy on the SGP example, water balance on replay, both no worse than Fortran | no | serial and 20/40-core MPI (one run each) | partial: configs in `configs/`, example and replay tables reproduce from a clean checkout; CONUS tables need external data and our Fortran build | 1 (cases listed; G8 partial) |
-| Noah-MP 4.0.1 | yes | yes | yes | CONUS 89 d | one-ulp done | not systematic | no | serial only | partial | 1 |
 
 ## Per-port report template (copy into Reports/)
 1. Reference pin and build; 2. options in/out of scope; 3. thresholds (fixed before runs); 4. G1 table; 5. G3 table with max and p99; 6. noise-floor result; 7. balance/sanity result; 8. who reproduced it; 9. speed claim with baseline; 10. NOT VALIDATED list.

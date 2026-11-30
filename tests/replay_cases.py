@@ -23,26 +23,6 @@ def stats(d, post, names):
     return out
 
 
-def noahmp(version, ddir):
-    import dumpio_mp
-    if version == "36":
-        from lisf_noahmp_jax.physics import noahmp36_jax as nm
-    else:
-        from lisf_noahmp_jax.physics import noahmp401_jax as nm
-    pre, post = dumpio_mp.load(ddir)
-    P = {k[2:]: v for k, v in pre.items() if k.startswith("p_")}
-    x = {k: v for k, v in pre.items() if not k.startswith("p_")}
-    x["ISNOW"] = x["ISNOW"].astype(np.int32)
-    OPT = dict(dveg="IDVEG", crs="IOPT_CRS", btr="IOPT_BTR", run="IOPT_RUN", sfc="IOPT_SFC", frz="IOPT_FRZ", inf="IOPT_INF",
-               rad="IOPT_RAD", alb="IOPT_ALB", snf="IOPT_SNF", tbot="IOPT_TBOT", stc="IOPT_STC", rsf="IOPT_RSF")
-    o = {k: (int(pre[v][0]) if v in pre else 1) for k, v in OPT.items()}
-    fn = jax.jit(jax.vmap(lambda P_, x_: nm.sflx_mp(P_, x_, o)))
-    r = fn({k: jnp.asarray(v) for k, v in P.items()}, {k: jnp.asarray(v) for k, v in x.items()})
-    d = {k: np.stack([np.asarray(e) for e in v], -1) if isinstance(v, list) else np.asarray(v) for k, v in r.items()}
-    names = [n for n in d if n in post]
-    return stats(d, post, names), int((x["SWE"] > 0).sum() + (x["ISNOW"] < 0).sum())
-
-
 def noahmp50(ddir, ice=False):
     """Noah-MP 5.0: land points through noahmp50_jax (sflx_mp), land-ice points through noahmp50_glacier_jax (sflx_glacier); dump adapter lis/dump50.py"""
     import dumpio_mp, dump50

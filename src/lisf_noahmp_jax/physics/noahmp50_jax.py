@@ -1,12 +1,11 @@
-"""JAX port of the LISF Noah-MP 4.0.1 column physics (NOAHMP_SFLX and the routines it calls).
+"""JAX port of the Noah-MP 5.0 column physics (NOAHMP_SFLX and the routines it calls), for the 5.0 release that LIS 7.8 uses
+(NCAR noahmp, branch release-v5.0-LIS). Fortran sources: the NCAR submodule under lis/surfacemodels/land/noahmp.5.0/phys/noahmp (read-only).
 
-Source: lis/surfacemodels/land/noahmp.4.0.1/phys/module_sf_noahmplsm_401.F90 (unmodified, read-only).
-Scope (reduced, see jax-port/LOG.md 2026-10-22): the option set of the USAF 557WW Noah-MP configuration
-  dveg=4 (table LAI, FVEG=shdmax), crs=1 (Ball-Berry), btr=1, run=1 (SIMGM), sfc=1 (M-O), frz=1, inf=1,
-  rad=1|2|3, alb=1|2, snf=1|2|3, tbot=1|2, stc=1, rsf=1|2|3|4, soil=1 (dominant texture), crop=0|1 (dynamic crop model), urban=0|flag,
-  IST=1 (land), ICE=0 (no glacier branch, no lake). 4 soil layers, 3 snow layers.
-Not ported: GECROS, Jarvis canopy resistance, SFCDIF2,
-  runoff options 2-5, frz/inf option 2, WRF-Hydro/PARFLOW hooks, glacier and lake branches, the error checks.
+The functions follow the monolithic Noah-MP routine layout, not the refactored 5.0 module files; docs/PORT_INVENTORY.md maps every
+Fortran module to the function that covers it.
+Options accepted: driver/params_mp50.py; options compared against the Fortran: docs/USER_MANUAL.md section 4.
+Not ported: GECROS, the groundwater/MMF option (runoff option 5), urban physics, the lake branch, WRF-Hydro hooks, and the Fortran balance-error
+checks (driver/sanity.py replaces them).
 
 Style: one function per Fortran routine on a single column with scalars. Snow+soil layers are Python lists of
 7 scalars, position p = layer index + 2 (p 0..2 = snow layers -2..0, p 3..6 = soil layers 1..4); ISNOW is a
@@ -685,7 +684,7 @@ def frh2o_mp(P, k, tkelv, smc, sh2o):
 def canres(P, par, sfctmp, rcsoil, eah, sfcprs):
     """Noah-MP CANRES (Jarvis, OPT_CRS = 2): canopy resistance per unit LAI; PSN is not computed (-999.99)."""
     q2 = 0.622 * eah / (sfcprs - 0.378 * eah)
-    q2 = q2 / (1.0 - q2)                               # 5.0: specific humidity -> mixing ratio (4.0.1: q/(1+q))
+    q2 = q2 / (1.0 - q2)                               # specific humidity -> mixing ratio
     q2sat, _ = calhum(sfctmp, sfcprs)
     ff = 2.0 * par / P["RGL"]
     rcs = (ff + P["RSMIN"] / P["RSMAX"]) / (1.0 + ff)
@@ -2078,7 +2077,7 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
     else:
         runsrf0 = W(pos, qinsur * ((1.0 - fcr[0]) * fsat + fcr[0]), 0.)
         pddum = W(pos, qinsur - runsrf0, 0.)
-    niter = W(pddum * dt > dz[0] * P["SMCMAX"][0], 6, 3)     # 4.0.1 has the OPT_INF == 1 test commented out: always sub-steps
+    niter = W(pddum * dt > dz[0] * P["SMCMAX"][0], 6, 3)     # the OPT_INF == 1 test is commented out in the Fortran: always sub-steps
     dtfine = dt / niter.astype(f32)
     smc0 = list(smc)
 
@@ -2519,7 +2518,7 @@ def carbon_crop(P, x, dt, lai, sai, tv, smc, stc1, dzsnso, zsoil, nroot, transfa
 
 
 def sflx_mp(P, x, o):
-    """One Noah-MP 4.0.1 time step for one tile.
+    """One Noah-MP 5.0 time step for one tile.
     P: parameter dict (scalars; BEXP... arrays of 4; LAIM/SAIM 12; RHOL.. 2). x: inputs/states dict. o: static options.
     Returns dict with all post-call quantities (names as in the Fortran dump)."""
     dt = x["DT"]
@@ -2682,7 +2681,7 @@ def sflx_mp(P, x, o):
     tv_n = W(vv_ok, VF["tv"], tv)
     tah_n = W(vv_ok, VF["tah"], x["TAH"])
     eah_n = W(vv_ok, VF["eah"], x["EAH"])
-    rssun = W(vv_ok, VF["rssun"], 0.)             # 5.0 reports the stomatal resistance of the main vegetated pass (4.0.1: of the PET pass)
+    rssun = W(vv_ok, VF["rssun"], 0.)             # reports the stomatal resistance of the main vegetated pass
     rssha = W(vv_ok, VF["rssha"], 0.)
     tgv = W(vv_ok, VF["tg"], tgb)
     tgv_pre = tgv
@@ -2740,7 +2739,7 @@ def sflx_mp(P, x, o):
         lai, sai = W(crop, CC["lai"], lai), W(crop, CC["sai"], sai)
         crop_out = dict(GRAIN=W(crop, CC["GRAIN"], x["GRAIN"]), GDD=W(crop, CC["GDD"], x["GDD"]), PGS=W(crop, CC["PGS"], x["PGS"]),
                         GPP=W(crop, CC["GPP"], f32(0.)), NPP=W(crop, CC["NPP"], f32(0.)), NEE=W(crop, CC["NEE"], f32(0.)))
-    clean = (snowh <= 1.E-6) | (sneqv <= 1.E-6)          # 5.0: SWE limit 1e-6 (4.0.1: 1e-3)
+    clean = (snowh <= 1.E-6) | (sneqv <= 1.E-6)          # SWE limit 1e-6
     snowh = W(clean, 0.0, snowh)
     sneqv = W(clean, 0.0, sneqv)
     albedo_ = W(swdown != 0., R["fsr"] / jnp.where(swdown != 0., swdown, 1.0), -999.9)

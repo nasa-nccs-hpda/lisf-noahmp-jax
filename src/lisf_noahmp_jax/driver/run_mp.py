@@ -95,7 +95,9 @@ def write_hist(path, S, label, tavg, acc, inst, tmin, tmax, static):
     ds.missing_value = f32(-9999.0); ds.NUM_SOIL_LAYERS = np.int32(4)
     ds.SOIL_LAYER_THICKNESSES = (S.sldpth * 100).astype(f32)
     ds.title = "LIS land surface model output (Python/JAX port)"
-    ds.MAP_PROJECTION = "EQUIDISTANT CYLINDRICAL"; ds.DX = f32(0.25); ds.DY = f32(0.25)
+    dy_ = abs(float(S.glat1d[1] - S.glat1d[0])) if len(S.glat1d) > 1 else 0.25       # grid spacing from the domain, not a constant
+    dx_ = abs(float(S.glon1d[1] - S.glon1d[0])) if len(S.glon1d) > 1 else 0.25
+    ds.MAP_PROJECTION = "EQUIDISTANT CYLINDRICAL"; ds.DX = f32(round(dx_, 6)); ds.DY = f32(round(dy_, 6))
     ds.SOUTH_WEST_CORNER_LAT = f32(S.glat1d.min()); ds.SOUTH_WEST_CORNER_LON = f32(S.glon1d.min())
     la = ds.createVariable("lat", "f4", ("north_south",)); lo = ds.createVariable("lon", "f4", ("east_west",))
     tv = ds.createVariable("time", "f4", ("time",)); tv.units = f"minutes since {label:%Y-%m-%d %H:%M:%S}"; tv[:] = 0.0

@@ -18,11 +18,24 @@ def period(c):
     return t0, t1
 
 
+def output_hours(c, override=None):
+    """History interval in whole hours: the --hours override, else the 'Surface model output interval' key (e.g. 1hr, 3hr, 1da), else 6."""
+    if override is not None:
+        return override
+    if "Surface model output interval" not in c.d:
+        return 6
+    from lisf_noahmp_jax.driver.run_mp import parse_interval
+    sec = parse_interval(c.d["Surface model output interval"].split("#")[0])
+    if sec % 3600 or sec <= 0:
+        raise SystemExit(f"Surface model output interval {c.d['Surface model output interval'].strip()!r}: only whole hours are supported")
+    return sec // 3600
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("config")
     ap.add_argument("-C", "--case-dir", default=None, help="directory the relative paths of the configuration refer to (default: its directory)")
-    ap.add_argument("--hours", type=int, default=6, help="history output interval in hours (LIS 'Surface model output interval')")
+    ap.add_argument("--hours", type=int, default=None, help="history output interval in hours; default: the 'Surface model output interval' key of lis.config (whole hours, or 6 if absent)")
     a = ap.parse_args(argv)
     cfg = os.path.abspath(a.config)
     base = os.path.abspath(a.case_dir or os.path.dirname(cfg))
@@ -61,7 +74,7 @@ def main(argv=None):
         kw = dict(restart_in=rin, restart_out=rout)
     elif c.d.get("Start mode", "coldstart").strip().strip('"') == "restart":
         raise SystemExit(f"restart start is not ported for {model!r}")
-    R.run(cfg, base, fdir, out, start, end, out_interval_h=a.hours, timing=tm, **kw)
+    R.run(cfg, base, fdir, out, start, end, out_interval_h=output_hours(c, a.hours), timing=tm, **kw)
     print("TIMING", {k: (round(v, 2) if not isinstance(v, list) else [round(x, 2) for x in v]) for k, v in tm.items()})
 
 

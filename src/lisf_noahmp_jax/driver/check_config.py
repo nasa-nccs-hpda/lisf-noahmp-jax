@@ -15,9 +15,9 @@ NEUTRAL = {"", "none", "0", "0.0", '"none"', "off"}
 # keys that describe LIS bookkeeping (tiling, interpolation, output layout, parallel layout, DA/perturbation set-up that is switched off) and
 # whose value does not change what a one-tile-per-cell offline run computes; listing them would bury the keys that matter
 BENIGN = ("Number of ", "Maximum number of ", "Minimum cutoff", "Spatial ", "Temporal ", "Blending", "Output ", "Diagnostic output", "Undefined value",
-          "Surface model types", "Surface model output", "Open water model", "Running mode", "Forcing variables list", "Forcing attributes",
+          "Surface model types", "Open water model", "Running mode", "Forcing attributes",
           "Data assimilation", "Bias estimation", "Perturbations", "Observation perturbation", "State perturbation", "Forcing perturbation",
-          "Landmask", "Slope data", "Aspect data", "Elevation", "LIS domain", "Model output", "Model restart", "Routing ", "Lake model", "Glacier model")
+          "Landmask", "Slope data", "Aspect data", "Elevation", "LIS domain", "Model restart", "Routing ", "Lake model", "Glacier model")
 
 
 def source_literals():
@@ -30,6 +30,11 @@ def source_literals():
                     if isinstance(n, ast.Constant) and isinstance(n.value, str):
                         lits.add(n.value.strip())
     return lits
+
+
+HINTS = {"Model output attributes file": "the port always writes its fixed variable set (docs/USER_GUIDE.md, section 3)",
+         "Forcing variables list file": "the port always reads the NLDAS-2 / MERRA-2 variables it needs",
+         "Noah-MP.5.0 domain resolution dy": "only dx is used; cells are taken as square"}
 
 
 def check(cfg_path, case_dir=None):
@@ -76,7 +81,7 @@ def check(cfg_path, case_dir=None):
         v0 = v.split("#")[0].strip()
         read = k in lits or any(k.startswith(p) and k[len(p):] in lits for p in PREFIXES) or any(k.startswith(p) and k[len(p) - 1:] in lits for p in PREFIXES)
         if not read and v0.lower() not in NEUTRAL and not k.startswith(BENIGN):
-            warn.append(f"{k}: {v0}   (not read by this port; changing it has no effect here)")
+            warn.append(f"{k}: {v0}   (not read by this port; changing it has no effect here" + (f": {HINTS[k]}" if k in HINTS else "") + ")")
     return err, warn
 
 

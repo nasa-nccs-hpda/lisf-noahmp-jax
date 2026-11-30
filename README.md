@@ -25,38 +25,37 @@ lisf-noahmp-jax -C <case directory> <your lis.config>                  # then ru
 
 Your own case, Fortran output to compare with, and how to read the comparison: `compare_hist.py` and step 4 below. The complete list of what is and is not ported, by Fortran file and by line count, with a map in both directions between the JAX code and the Fortran: **`docs/PORT_INVENTORY.md`**.
 
-## Start here: run it and check it
+## Start here: run it and check it (on Discover)
 
-Everything below is in this README. Run it **on a compute node, not a login node** (login nodes limit memory and CPU time, and a login node cannot see a GPU). The CPU and GPU steps are identical; the GPU is only faster. You need `uv` (https://docs.astral.sh/uv/) and network access to PyPI for the first install (on clusters where compute nodes have no network, run the `uv sync` line on the login node first).
+Everything below is in this README. Environment: Python 3.12 and `uv`, installed **on a login node** (Discover compute nodes have no access to PyPI); runs go to compute nodes with `sbatch`, not on a login node. The CPU and GPU runs are the same; the A100 is only faster. Scripts: `scripts/discover/`. They have no account line: pass yours with `sbatch -A <account>`.
 
-### 1. Get a node and the code
+### 1. Get the code and build the environment (login node, about 5 minutes)
 ```bash
-ssh <login node>          # ADAPT GPU nodes: ssh gpulogin1 (the adaptlogin nodes do not allow salloc); Discover: the discover login node
-salloc --partition=compute --gres=gpu:1 --cpus-per-task=8 --mem=64G --time=02:00:00   # Discover: -A <account>, add -C rome for an A100; no GPU? drop --gres
-tar xzf lisf-noahmp-jax-v0.2.0.tar.gz && cd lisf-noahmp-jax     # or: cd your clone
+ssh discover                                   # any Discover login node
+module load python/GEOSpyD/24.11.3-0/3.12
+tar xzf lisf-noahmp-jax-v0.2.2.tar.gz && cd lisf-noahmp-jax        # or: cd your clone
+python3 -m venv ../uvboot && ../uvboot/bin/pip install -q uv==0.13.7
+../uvboot/bin/uv sync --locked --extra test --extra gpu --extra grib      # creates ./.venv from uv.lock
 ```
-Or skip `salloc` and submit step 2 as a batch job: `sbatch scripts/adapt/example.sbatch` (it installs, runs and checks; read `noahmp_jax_example_<jobid>.out`).
-
-### 2. Install, run the 5-day example, check it (about 3 minutes; the install takes longer the first time)
+### 2. Run the 5-day example and check it (batch job, about 2 minutes on an A100)
 ```bash
-uv sync --locked --extra test --extra gpu --extra grib     # environment pinned by uv.lock; drop --extra gpu on a CPU-only node
-cd examples/sgp_5d
-uv run --project ../.. lisf-noahmp-jax -C . $PWD/lis.config
-uv run --project ../.. lisf-noahmp-jax-check reference out
+sbatch -A <your account> -C rome scripts/discover/example_a100.sbatch    # one A100
+# or, CPU only:   sbatch -A <your account> scripts/discover/example_cpu.sbatch
+squeue -u $USER                                # wait for the job; then:
+tail -40 example_a100_<jobid>.out              # the last line: RESULT: PASS
 ```
-`examples/sgp_5d` is a complete 5-day case (Southern Great Plains, cropped NLDAS-2 forcing, case description in its `README.md`) with the real Fortran LIS 7.8 output in `reference/`.
+The job runs the case and then `lisf-noahmp-jax-check reference out`, which prints one line per variable and sets the exit status (0 = PASS). `examples/sgp_5d` is a complete 5-day case (Southern Great Plains, cropped NLDAS-2 forcing, case description in its `README.md`) with the real Fortran LIS 7.8 output in `reference/`. Interactively instead: `salloc -A <account> -C rome -p gpu_a100 --gres=gpu:1 -t 1:00:00`, then `cd examples/sgp_5d; JAX_PLATFORMS=cuda ../../.venv/bin/lisf-noahmp-jax -C . $PWD/lis.config` and `../../.venv/bin/lisf-noahmp-jax-check reference out`.
 
 **What you should see.** The run prints a `TIMING {...}` line (seconds; about 1 minute on a GPU or on CPU (we measured 52 to 67 s): most of it is the one-time compile in the first chunk, then under 0.3 s per chunk). The check prints one line per variable and ends `RESULT: PASS`. **Exit status 0 means PASS.** What the lines mean: `p99` is the 99th percentile of |JAX - Fortran| over all cells and the 20 history files, in the variable's own units, and `limit` is the value we fixed beforehand; the weather input fields (`*_f_inst`) must match exactly. The model fields are not expected to be bitwise identical (typical p99: Qle 0.01, Qh 1.1, Qg 1.4 W/m2, soil temperature 0.02 K); the `bitwise%` column of `python src/lisf_noahmp_jax/driver/compare_hist.py reference out` shows how many cells match exactly. **FAIL** (a variable above its limit, NaN only in the JAX run, or a balance residual worse than the Fortran's) is a result we want to hear about.
 
-### 3. Run the test suite (about 30 minutes; the suite always runs on the CPU)
+### 3. Run the test suite (batch job, about 30 minutes on CPU)
 ```bash
-cd ../..                        # back to the repository root (from examples/sgp_5d)
-uv run --no-sync python -m pytest tests -q -rs
+sbatch -A <your account> scripts/discover/tests_cpu.sbatch
 ```
-The tests compare against limits fixed on the CPU, so `tests/conftest.py` forces the CPU even on a GPU node (on a V100, two snow replays missed their limits by 0.0004 and 0.0008 W/m2 in absorbed solar radiation: GPU rounding, not a model error; set `LISFJAX_TEST_PLATFORM=gpu` to see it). Expect `44 passed, 2 skipped` with `--extra grib` installed (`40 passed, 3 skipped` without it, where the 4 GRIB tests show as 1 skip): the 2 LDT tests always skip, they need the author's raw LDT data. The step 2 check is the test of the GPU run. Any FAILED line is a result to report. `tests/README.md` says what each test covers and what it does not.
+The tests compare against limits fixed on the CPU, so the suite always runs on the CPU, even on a GPU node (`tests/conftest.py`; on a V100, two snow replays missed their limits by 0.0004 and 0.0008 W/m2 in absorbed solar radiation: GPU rounding, not a model error; set `LISFJAX_TEST_PLATFORM=gpu` to see it). Expect `44 passed, 2 skipped` (the 2 LDT tests skip because they need the author's raw LDT data); without `--extra grib` the 4 GRIB tests show as 1 skip and the counts are `40 passed, 3 skipped`. The step 2 job is the test of the GPU run. Any FAILED line is a result to report. `tests/README.md` says what each test covers and what it does not.
 
 ### 4. Your own case (Discover, needs the case directory of the developer who supplied it)
-Not runnable from the tarball alone: it needs that developer's case directory (`lis.config.nldas2.Basic.OL`, parameter file `lis_input.nldas2.noahmp401.OL.nc`) and the NLDAS-2 GRIB forcing, plus his Fortran output to compare with. Set `DISCOVER_WORK`, `R_CASE`, `R_REF` (his `OUTPUT_Basic_OL/netcdf`) and build the environment on the login node (compute nodes have no PyPI): `bash scripts/discover/tarball_check_setup.sh`. Then `sbatch -C rome scripts/discover/run60d_a100.sbatch` (A100, about 4 min) or `sbatch scripts/discover/run60d_cpu.sbatch` (16 cores, about 18 min). The job ends by printing the comparison table (`compare_hist.py`).
+Not runnable from the tarball alone: it needs that developer's case directory (`lis.config.nldas2.Basic.OL`, parameter file `lis_input.nldas2.noahmp401.OL.nc`) and the NLDAS-2 GRIB forcing, plus his Fortran output to compare with. Set `DISCOVER_WORK`, `R_CASE`, `R_REF` (his `OUTPUT_Basic_OL/netcdf`; the directory that holds `SURFACEMODEL/`) and build the environment on the login node as in step 1 (the job scripts use the `.venv` of the repository you submit from and write to `$DISCOVER_WORK/jaxtest`; their `#SBATCH` lines name the author's account and QOS, so edit those for yours). Then, from the repository root, `sbatch -A <account> -C rome scripts/discover/run60d_a100.sbatch` (A100, about 4 min) or `sbatch -A <account> scripts/discover/run60d_cpu.sbatch` (16 cores, about 18 min). The job ends by printing the comparison table (`compare_hist.py`).
 **What you should see:** weather input bitwise identical; p99 SWE about 0.001 mm and soil temperature about 0.005 K (table below); a few worst tiles are far larger (SWE 7.5 mm, soil T 9 K). Much larger p99 values, or NaN only in the JAX run, are a failure. Record: `docs/reports/discover_r_case_60d_20261110.md`.
 
 ### 5. CONUS 60 days (maintainers only: needs data and a Fortran build outside this package)
@@ -84,7 +83,7 @@ Not all of LIS: no LDT/LVT, two forcings (NLDAS-2, MERRA-2), no VIC, CLM2, RUC o
 | `examples/sgp_5d/` | self-contained case with Fortran reference output |
 | `tests/` | replay tests against recorded Fortran calls, example test, balance checks (`tests/README.md`) |
 | `configs/` | LIS configs of the headline runs |
-| `scripts/adapt/`, `scripts/discover/`, `scripts/slurm/` | job scripts: your case on Discover, CONUS runs and Fortran references (paths are environment variables, `docs/DATA_AND_PATHS.md`) |
+| `scripts/discover/`, `scripts/slurm/` | job scripts: your case on Discover, CONUS runs and Fortran references (paths are environment variables, `docs/DATA_AND_PATHS.md`) |
 | `tools/` | replay harness, patches for the Fortran build copy, comparison tools |
 | `docs/` | port inventory (what is ported), assurance gates, reports, owner slides, handoff record |
 

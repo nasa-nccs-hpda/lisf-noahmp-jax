@@ -168,7 +168,7 @@ def slides():
             p.text(MARGIN + 612, yy + 8, W - 2 * MARGIN - 626, who, 9.6, MUTED, True, maxh=32)
             yy += 52
         _cards(p, MARGIN, yy + 6, CW, 104, "DELIVERY AND TERMS", [
-            "Tarball (25 MB); the GitHub repo stays private.",
+            "Tarball (20 MB); the GitHub repo stays private.",
             "Apache-2.0, plus the UCAR Noah-MP terms: no sale, keep NOTICE with every copy.",
         ], GREEN, 10, 6)
         _cards(p, MARGIN + CW + GAP, yy + 6, CW, 104, "NOT PORTED (YOUR CALL)", [

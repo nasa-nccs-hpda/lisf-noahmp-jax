@@ -4,7 +4,7 @@ Noah-MP 5.0, as NASA's Land Information System (LIS 7.8) runs it, rewritten in J
 
 ## In one minute
 
-On the LIS developer's own NLDAS-2 experiment (76,180 tiles, 1 Oct to 1 Dec 2008, his `lis.config` with only the dates changed, 30-minute step, hourly history), against his 60-rank Fortran job (22 min 30 s):
+On the LIS developer's own NLDAS-2 experiment (76,180 tiles, 1 Oct to 1 Dec 2008, his `lis.config` with only the dates changed, 30-minute step, hourly history), against his 60-rank Fortran job over the same two months (22 min 30 s; his job went on to 2010 and ended at its 3-hour limit):
 
 | | Result |
 |---|---|

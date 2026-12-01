@@ -149,7 +149,7 @@ Other restrictions the checker reports: coldstart with initial snow, a whole-dom
 Measured on your experiment (your `lis.config`, 30-minute step, hourly history, 1 Oct to 1 Dec 2008, 76,180 tiles, one A100 40 GB), one run per row:
 
 ```
-  Fortran LIS, 60 MPI ranks (your job)      |##################################################| 22 min 30 s
+  Fortran LIS, 60 ranks (to 30 Nov)         |##################################################| 22 min 30 s
   JAX, first run (8 reader processes)       |############| 5 min 19 s to 5 min 27 s      4.2x
   JAX, later runs (compile cache, 16 readers) |#######| 3 min 12 s to 3 min 38 s      6 to 7x
 ```
@@ -169,7 +169,7 @@ What this says. The model step itself takes about 14 seconds for two months, 7% 
 
 **Turn the compile cache on:** `export JAX_COMPILATION_CACHE_DIR=<a directory>` before the run; the first run fills it, later runs of the same setup (same grid, step, options) reuse it. `scripts/discover/r_case_speed.sbatch` shows it in use.
 
-**Longer runs.** The fixed costs (setup, compile) are paid once; reading, writing and model scale with the period. If they scale linearly (an estimate, not a measurement), two years takes roughly 40 minutes against about 4.5 hours for the Fortran job.
+**Longer runs.** The fixed costs (setup, compile) are paid once; reading, writing and model scale with the period. If they scale linearly (an estimate, not a measurement), two years takes roughly 40 minutes against about 4.5 hours for the Fortran job at your job's pace of about 11 minutes per month.
 
 **Where the time goes on CPU.** Without a GPU the same two months take 17 min 55 s on 16 CPU cores (3-hourly output, one run).
 

@@ -72,10 +72,10 @@ def varrow(p, x, y1, y2, color=MUTED):
 def slides():
     def s1(n):
         p, y = _page("Noah-MP 5.0 on a GPU: your experiment in 3.5 minutes",
-                     "Your NLDAS-2 case, your lis.config, 76,180 tiles, 1 Oct to 1 Dec 2008, on one A100, against your 60-rank Fortran job.", 26)
+                     "Your NLDAS-2 case, your lis.config, 76,180 tiles, 1 Oct to 1 Dec 2008, on one A100, against your 60-rank Fortran job over the same two months.", 26)
         mw = (W - 2 * MARGIN) / 4
         for i, (v, lab, det, col) in enumerate([
-                ("6 to 7x", "faster than your Fortran job", "3 min 12 s to 3 min 38 s against 22 min 30 s (later runs, compile cache on). First run: about 5.4 min, 4.2x.", GREEN),
+                ("6 to 7x", "faster than your Fortran job", "3 min 12 s to 3 min 38 s against 22 min 30 s for the same two months (later runs, compile cache on). First run: about 5.4 min, 4.2x.", GREEN),
                 ("100%", "of what your run uses is covered", "Coldstart, NLDAS-2 GRIB forcing, Noah-MP 5.0 physics, hourly history: ported and tested.", GREEN),
                 ("bit-identical", "weather input", "Temperature, humidity, pressure, shortwave and longwave: every value, every file. Wind within 2e-6 m/s.", GREEN),
                 ("14 s", "for the model itself", "Of about 200 s: the rest is reading forcing and writing files. The model step is 7%.", BLUE)]):
@@ -144,14 +144,14 @@ def slides():
         _cards(p, MARGIN + CW + GAP, cy, CW, 190, "WHAT DID NOT HELP, AND CAVEATS", [
             "Converting the forcing to netCDF: 218 s, no gain. More reader processes: little.",
             "Remaining lever: less output (a longer output interval) or node-local scratch. Not measured.",
-            "The Fortran time comes from the write times of your history files (22 min 30 s), not a timed benchmark.",
+            "Your Fortran time is the job start to your last 30 Nov history file (22 min 30 s); your job went on to 2010 until its 3 h limit. Not a timed benchmark.",
             "Two years, if time scales linearly: about 40 min against 4.5 h (an estimate).",
         ], AMBER, 9.8, 6)
         footer(p, n, "docs/reports/RESULTS.md, section 1")
         return p
 
     def s5(n):
-        p, y = _page("Agreement with your Fortran: numbers", "1,464 hourly files, 111.5 million tile-hours per variable. p99 = 99th percentile of |JAX - Fortran|.", 24)
+        p, y = _page("Agreement with your Fortran: numbers", "1,464 hourly files, 111.5 million tile-hours per variable; difference = |JAX - Fortran|. p99: 99% of tile-hours differ by less. max: the single largest difference, at one tile and hour. identical %: tile-hours with no difference at all.", 24)
         rows = [["Variable", "p99", "max", "identical %"],
                 ["Snow water equivalent (mm)", "1.7e-3", "6.6", "82.1"],
                 ["Soil temperature (K, all layers)", "6.1e-3", "9.6", "27.5"],

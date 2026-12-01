@@ -80,7 +80,7 @@ sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch
 ```
 `sbatch` prints `Submitted batch job <jobid>`. Follow the job as it runs with `tail -F rcase_a100_<jobid>.out` (in the directory you submitted from; Ctrl-C to stop; the file appears when the job starts). When the job ends, read it. You should see `history files written: 1464` and a table comparing our output with your Fortran output, one row per variable. Our history files are in `$DISCOVER_WORK/rcase/out_<jobid>/SURFACEMODEL/`.
 
-The job runs your `lis.config` as it is, 1 Oct to 1 Dec 2008 (the period your Fortran job completed). It does this on a copy of the file with five lines changed, so your file is untouched: the ending year, month and day, and the `Output directory` and `Diagnostic output file` (they point into `$DISCOVER_WORK` so nothing is written into your Fortran output).
+The job runs your `lis.config` as it is, from its start date (1 Oct 2008) to 1 Dec 2008: the two months we timed and compared. Your own file ends 1 Oct 2010, which would be 24 months, so the job shortens the end date; set `END_Y`, `END_M`, `END_D` for a different end. It does this on a copy of the file with five lines changed, so your file is untouched: the ending year, month and day, and the `Output directory` and `Diagnostic output file` (they point into `$DISCOVER_WORK` so nothing is written into your Fortran output).
 
 **4. Look at the difference.** Draw where and how much the port differs from your Fortran output, for the job of step 3 (`<jobid>` is its number):
 ```bash

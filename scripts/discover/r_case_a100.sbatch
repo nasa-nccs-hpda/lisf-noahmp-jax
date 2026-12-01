@@ -1,7 +1,7 @@
 #!/bin/bash
 # The LIS developer's NLDAS-2 / Noah-MP 5.0 experiment on one A100, run the way his Fortran job ran it, then compared with his Fortran output.
 # His lis.config is used unchanged except five lines (the end date, the output directory and the log file under it): 30-minute model step, hourly history (his
-# 'Surface model output interval'), NLDAS-2 read from GRIB. The default period, 1 Oct to 1 Dec 2008, is what his Fortran job completed.
+# 'Surface model output interval'), NLDAS-2 read from GRIB. The default period, 1 Oct to 1 Dec 2008, is the two months we timed and compared (his file's own end date is 1 Oct 2010, 24 months); END_Y END_M END_D change it.
 # Build the environment first (README, step 1). Submit from the repository root:
 #   export R_CASE=<his case directory> R_CFG=<its lis.config file name in R_CASE, or a full path to a copy elsewhere; default lis.config.nldas2.Basic.OL> R_REF=<his Fortran history directory, the one that holds SURFACEMODEL> DISCOVER_WORK=<your scratch>
 #   sbatch -A <your account> -C rome scripts/discover/r_case_a100.sbatch          (optional: END_Y=2008 END_M=12 END_D=1 SNAP=2008113012, the hour drawn in the snapshot map; it must fall inside the run)

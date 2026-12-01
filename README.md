@@ -34,7 +34,7 @@ Compute nodes cannot reach PyPI, so the environment is built on a login node; ru
 ssh discover                                   # any Discover login node
 module load python/GEOSpyD/24.11.3-0/3.12
 mkdir -p /discover/nobackup/$USER/noahmp && cd /discover/nobackup/$USER/noahmp   # not /tmp or your home: the environment is several GB
-cp /panfs/ccds02/nobackup/people/gtamkin/share_testers/lisf-noahmp-jax-v0.3.6.tar.gz .   # testers; if you received it another way, copy it from there
+cp /panfs/ccds02/nobackup/people/gtamkin/share_testers/lisf-noahmp-jax-v0.3.7.tar.gz .   # testers; if you received it another way, copy it from there
 sha256sum lisf-noahmp-jax-*.tar.gz             # must equal the checksum in the email or message; if not, stop
 tar xzf lisf-noahmp-jax-*.tar.gz && cd lisf-noahmp-jax
 python3 -m venv ../uvboot && ../uvboot/bin/pip install -q uv==0.13.7
@@ -49,12 +49,23 @@ tail -40 example_a100_<jobid>.out                                      # last li
 It runs a small case that ships with Fortran output and prints one PASS or FAIL per variable. FAIL is a result, not your mistake: send us the file.
 
 **3. Run your own experiment.**
+
+Your **case directory** is the directory your `lis.config` is written for: the one that holds it and the files it names with relative paths (parameter file, parameter table, forcing lists). It is the directory you run `LIS` from. Relative paths work in the commands below; run them from the repository root (`lisf-noahmp-jax/`).
+
+Check first what the port can and cannot run. Shipped example, then yours:
 ```bash
-.venv/bin/lisf-noahmp-jax-check-config -C <your case dir> <your lis.config>   # what cannot run, what is ignored (config: its path, or its name inside the case dir)
-export R_CASE=<your case dir>  R_REF=<your Fortran history dir (holds SURFACEMODEL/)>  DISCOVER_WORK=<scratch>
-sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch              # 4 to 6 minutes
+.venv/bin/lisf-noahmp-jax-check-config -C examples/sgp_5d lis.config          # the 5-day example; last line: RESULT: OK to run
+.venv/bin/lisf-noahmp-jax-check-config -C <your case dir> <your lis.config>   # yours; the config file name is looked for in the current directory, then in the case dir
 ```
-It uses your `lis.config` with only the end date and the output directory changed (default: 1 Oct to 1 Dec 2008), runs, compares with your Fortran output and writes a summary. Output: `$DISCOVER_WORK/rcase/out_<jobid>/SURFACEMODEL/YYYYMM/LIS_HIST_*.nc`.
+It lists what cannot run (errors) and which settings the port ignores.
+
+Then run it. These three variables need full paths (the job runs from a different directory and node), so use `readlink -f` or write them out:
+```bash
+export R_CASE=<full path of your case dir>   R_CFG=<your lis.config file name>
+export R_REF=<full path of your Fortran history dir, the one that holds SURFACEMODEL/>   DISCOVER_WORK=<full path of a scratch dir>
+sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch              # 4 to 6 minutes on the developer's case
+```
+(`R_CFG` defaults to `lis.config.nldas2.Basic.OL`, the developer's file name.) The job uses your `lis.config` with only the end date and the output directory changed (default end: 1 Dec 2008), runs, compares with your Fortran output and writes a summary. Output: `$DISCOVER_WORK/rcase/out_<jobid>/SURFACEMODEL/YYYYMM/LIS_HIST_*.nc`.
 
 **4. Look at the difference.**
 ```bash

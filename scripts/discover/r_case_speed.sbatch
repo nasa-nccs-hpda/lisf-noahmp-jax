@@ -14,7 +14,7 @@
 REPO=$SLURM_SUBMIT_DIR; PY=$REPO/.venv/bin/python; J=$DISCOVER_WORK/rcase; OUT=$J/out_$SLURM_JOB_ID; CFG=$J/cfg_$SLURM_JOB_ID
 mkdir -p $OUT; cd $REPO
 echo "host: $(hostname)  PROCS=${PROCS:-8}  CACHE_DIR=${CACHE_DIR:-none}  NC_DIR=${NC_DIR:-none (GRIB)}"
-$PY scripts/discover/mkcfg.py $R_CASE/lis.config.nldas2.Basic.OL $CFG ${END_Y:-2008} ${END_M:-12} ${END_D:-1} $OUT
+$PY scripts/discover/mkcfg.py $R_CASE/${R_CFG:-lis.config.nldas2.Basic.OL} $CFG ${END_Y:-2008} ${END_M:-12} ${END_D:-1} $OUT
 if [ -n "$NC_DIR" ]; then
   sed -i 's/^Met forcing sources:.*/Met forcing sources: "NLDAS2 netcdf"/' $CFG; echo "NLDAS-2.0 FORA forcing directory: $NC_DIR" >> $CFG
 fi

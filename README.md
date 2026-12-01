@@ -33,35 +33,52 @@ Compute nodes cannot reach PyPI, so the environment is built on a login node; ru
 - `<jobid>`: the number `sbatch` prints (`Submitted batch job 59490664`).
 
 **1. Build the environment (login node, about 5 minutes).**
+
+First check your disk space. The install writes about 5.5 GB and 34,000 files under `/discover/nobackup/$USER`, and each run of step 3 writes about 1,500 more files. Discover limits both the size and the number of files:
+```bash
+showquota        # the nobackup row (dnb...): "files" must be at least 40,000 below its "limit" and "KB" at least 6 GB below its "limit". The home row (dhome) should not grow: the install is kept out of it.
+```
+If either is short, free space first (see below). Then:
 ```bash
 module load python/GEOSpyD/24.11.3-0/3.12
 mkdir -p /discover/nobackup/$USER/noahmp && cd /discover/nobackup/$USER/noahmp   # not /tmp or your home: several GB
 cp /panfs/ccds02/nobackup/people/gtamkin/share_testers/lisf-noahmp-jax-*.tar.gz .   # or copy it from where you received it
 sha256sum lisf-noahmp-jax-*.tar.gz             # must equal the checksum in the email or message; if not, stop
 tar xzf lisf-noahmp-jax-*.tar.gz && cd lisf-noahmp-jax
+export UV_CACHE_DIR=/discover/nobackup/$USER/noahmp/uv_cache      # downloads are several GB: keep them out of your home directory (its quota is small)
 python3 -m venv ../uvboot && ../uvboot/bin/pip install -q uv==0.13.7 && ../uvboot/bin/uv sync --locked --extra test --extra gpu --extra grib --extra plot
 ```
+`module load` must come first: the environment needs its Python 3.12 (`python3 --version` should say 3.12). The `UV_CACHE_DIR` line keeps the package downloads (5.4 GB) in nobackup, because the home directory's quota is small.
 
-**2. Check the install: the 5-day example (batch job, about 2 minutes).**
+**If a command stops with `Disk quota exceeded`:** the error names the path it was writing. Under `/home/...` (for example `~/.cache/uv`): the `UV_CACHE_DIR` line did not run in this shell; clear the home caches and rerun it. Under `/discover/nobackup/...`: nobackup is full, by size or by number of files; `showquota` shows which. Free space, delete the half-built `.venv`, and run the `uv sync` line again:
+```bash
+rm -rf ~/.cache/uv ~/.cache/pip                      # caches only: safe, they are downloaded again when needed
+rm -rf /discover/nobackup/$USER/noahmp/lisf-noahmp-jax/.venv     # the half-built environment
+rm -rf <an old directory of yours>                   # only what you know you no longer need; many small files (builds, old runs) count most: find <dir> | wc -l
+export UV_CACHE_DIR=/discover/nobackup/$USER/noahmp/uv_cache
+cd /discover/nobackup/$USER/noahmp/lisf-noahmp-jax && ../uvboot/bin/uv sync --locked --extra test --extra gpu --extra grib --extra plot
+```
+
+**2. Check the install: the 5-day example (batch job, 2 to 5 minutes including the wait in the queue).**
 ```bash
 sbatch -A <account> -C rome scripts/discover/example_a100.sbatch   # one A100. CPU: scripts/discover/example_cpu.sbatch
-tail -40 example_a100_<jobid>.out                                 # last line: RESULT: PASS
+tail -F example_a100_<jobid>.out                                  # follow the log as it is written (Ctrl-C to stop); last line: RESULT: PASS
 ```
 It runs a small case that ships with Fortran output and prints one PASS or FAIL per variable. FAIL is a result, not your mistake: send us the file.
 
-**3. Run your experiment (the default job, 4 to 6 minutes).**
+**3. Run your experiment (the default job, about 18 minutes: the run itself takes 4 to 6, comparing 1,464 files takes the rest).**
 
 Set four variables, then submit. They need full paths (the job runs on another node). The values below are the developer's; replace them for another case.
 ```bash
 export R_CASE=/discover/nobackup/projects/eis_freshwater/rabolafi/V5_testing/NLDAS2-v5-testing-OL   # the directory that holds your lis.config
 export R_CFG=lis.config.nldas2.Basic.OL                    # your lis.config file's name in that directory
 export R_REF=$R_CASE/OUTPUT_Basic_OL/netcdf                # your Fortran history directory (has SURFACEMODEL/ in it): your config's "Output directory" line, under $R_CASE
-export DISCOVER_WORK=/discover/nobackup/$USER/noahmp_work  # scratch for our output (about 1,500 files)
+export DISCOVER_WORK=/discover/nobackup/$USER/noahmp_work  # scratch for our output: about 1,500 files per run; delete runs you are done with: rm -rf $DISCOVER_WORK/rcase/out_<jobid>
 
 .venv/bin/lisf-noahmp-jax-check-config -C $R_CASE $R_CFG   # optional: says what cannot run; last line: RESULT: OK to run
 sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch
 ```
-`sbatch` prints `Submitted batch job <jobid>`. When the job ends, read `rcase_a100_<jobid>.out` (in the directory you submitted from). You should see `history files written: 1464` and a table comparing our output with your Fortran output, one row per variable. Our history files are in `$DISCOVER_WORK/rcase/out_<jobid>/SURFACEMODEL/`.
+`sbatch` prints `Submitted batch job <jobid>`. Follow the job as it runs with `tail -F rcase_a100_<jobid>.out` (in the directory you submitted from; Ctrl-C to stop; the file appears when the job starts). When the job ends, read it. You should see `history files written: 1464` and a table comparing our output with your Fortran output, one row per variable. Our history files are in `$DISCOVER_WORK/rcase/out_<jobid>/SURFACEMODEL/`.
 
 The job runs your `lis.config` as it is, 1 Oct to 1 Dec 2008 (the period your Fortran job completed). It does this on a copy of the file with five lines changed, so your file is untouched: the ending year, month and day, and the `Output directory` and `Diagnostic output file` (they point into `$DISCOVER_WORK` so nothing is written into your Fortran output).
 
@@ -71,12 +88,11 @@ The job runs your `lis.config` as it is, 1 Oct to 1 Dec 2008 (the period your Fo
 ```
 It writes `figs_overview.png` (where and how much, over time) and `figs_snapshot.png` (Fortran, port and difference for one day: 30 Nov 2008 12:00).
 
-To view them (the files are in the directory you ran the command from):
+To view them, copy them to your own computer and open them there (the files are in the directory you ran the command from; `pwd` there shows the full path). From a terminal on your computer:
 ```bash
-display figs_overview.png figs_snapshot.png          # on Discover, if you logged in with X forwarding: ssh -Y discover
-scp discover:$PWD/figs_*.png .                       # or, from your own computer: copy them, then open them there
+scp discover:<full path>/figs_*.png .     # "discover" = the host you ssh to in step 1; or use sftp the way you log in
 ```
-In VS Code connected to Discover, clicking a `.png` in the file explorer opens it.
+In VS Code connected to Discover, clicking a `.png` in the file explorer opens it. `display figs_overview.png` works only if your X forwarding does (it did not work for one tester).
 
 **5. Change the configuration and rerun (optional).**
 

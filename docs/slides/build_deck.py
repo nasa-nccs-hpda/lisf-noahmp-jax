@@ -220,7 +220,7 @@ def slides():
         xs = [MARGIN + i * (bw + 28) for i in range(4)]
         steps = [("1  BUILD", "login node, 5 min\nmodule load python\nuv sync --locked ...\n(creates .venv)", BLUE),
                  ("2  CHECK", "example_a100.sbatch\n2 min\nlast line:\nRESULT: PASS", GREEN),
-                 ("3  RUN YOURS", "check-config first\nexport R_CASE R_REF\nr_case_a100.sbatch\n4 to 6 min", GREEN),
+                 ("3  RUN YOURS", "check-config first\nexport R_CASE R_REF\nr_case_a100.sbatch\n~18 min (run 4-6)", GREEN),
                  ("4  LOOK", "plot_diff.py\nfigs_overview.png\nfigs_snapshot.png\n2 min", AMBER)]
         for x, (t, b, c) in zip(xs, steps):
             box(p, x, gy, bw, bh, t, b, c, 12, 10)

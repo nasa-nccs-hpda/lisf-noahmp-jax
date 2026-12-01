@@ -36,7 +36,8 @@ def main(argv=None):
     ap.add_argument("-C", "--case-dir", default=None, help="directory the relative paths of the configuration refer to (default: its directory)")
     ap.add_argument("--hours", type=int, default=None, help="history output interval in hours; default: the 'Surface model output interval' key of lis.config (whole hours, or 6 if absent)")
     a = ap.parse_args(argv)
-    cfg = os.path.abspath(a.config)
+    from lisf_noahmp_jax.driver.config import resolve_config
+    cfg = resolve_config(a.config, a.case_dir)
     base = os.path.abspath(a.case_dir or os.path.dirname(cfg))
     c = Config(cfg)
     P = lambda p: p if p.startswith("/") else os.path.normpath(os.path.join(base, p))

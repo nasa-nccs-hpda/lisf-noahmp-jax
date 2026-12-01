@@ -7,7 +7,7 @@ Reports (1) settings this port cannot run (errors; exit status 1), (2) settings 
 value none/0/empty that the port never reads are not listed. What is and is not ported: docs/PORT_INVENTORY.md.
 The unread-key test is by name: a key counts as read if the port's source contains its text (with or without the 'Noah-MP.5.0 ' prefix)."""
 import argparse, ast, os, sys
-from lisf_noahmp_jax.driver.config import Config
+from lisf_noahmp_jax.driver.config import Config, resolve_config
 
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREFIXES = ("Noah-MP.5.0 ",)
@@ -40,6 +40,7 @@ HINTS = {"Model output attributes file": "the port always writes its fixed varia
 
 def check(cfg_path, case_dir=None):
     """Returns (errors, warnings), lists of strings."""
+    cfg_path = resolve_config(cfg_path, case_dir)
     c = Config(cfg_path); err, warn = [], []
     base = os.path.abspath(case_dir or os.path.dirname(os.path.abspath(cfg_path)))
     val = lambda k, d="": c.d.get(k, d).split("#")[0].strip().strip('"')

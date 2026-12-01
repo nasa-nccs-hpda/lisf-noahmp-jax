@@ -31,3 +31,15 @@ def test_unread_key_listed(tmp_path):
     p = _variant(tmp_path, [(r'^Albedo data source:.*', 'Albedo data source: LDT\nSome new switch: 3')])
     _, warn = check_config.check(p, EX)
     assert any(w.startswith("Some new switch") for w in warn)
+
+
+def test_config_found_in_case_dir_and_clear_error(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    err, _ = check_config.check("lis.config", EX)            # bare name, resolved inside the case directory
+    assert err == []
+    try:
+        check_config.check("no_such.config", EX)
+    except SystemExit as e:
+        assert "not found" in str(e) and "no_such.config" in str(e)
+    else:
+        raise AssertionError("expected SystemExit")

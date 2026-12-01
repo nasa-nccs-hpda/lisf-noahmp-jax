@@ -1,5 +1,16 @@
 """Minimal reader for LIS 'label: value ...' configuration files."""
+import os
 import re
+
+
+def resolve_config(path, case_dir=None):
+    """The configuration file's path: as given, else inside the case directory (-C). Exits with a clear message if neither exists."""
+    if os.path.isfile(path):
+        return os.path.abspath(path)
+    if case_dir and not os.path.isabs(path) and os.path.isfile(os.path.join(case_dir, path)):
+        return os.path.abspath(os.path.join(case_dir, path))
+    where = f" or in the case directory {os.path.abspath(case_dir)}" if case_dir else ""
+    raise SystemExit(f"configuration file {path!r} not found (looked relative to {os.getcwd()}{where}); give its path")
 
 
 class Config:

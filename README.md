@@ -50,7 +50,7 @@ It runs a small case that ships with Fortran output and prints one PASS or FAIL 
 
 **3. Run your own experiment.**
 ```bash
-.venv/bin/lisf-noahmp-jax-check-config -C <your case dir> <your lis.config>   # what cannot run, what is ignored
+.venv/bin/lisf-noahmp-jax-check-config -C <your case dir> <your lis.config>   # what cannot run, what is ignored (config: its path, or its name inside the case dir)
 export R_CASE=<your case dir>  R_REF=<your Fortran history dir (holds SURFACEMODEL/)>  DISCOVER_WORK=<scratch>
 sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch              # 4 to 6 minutes
 ```

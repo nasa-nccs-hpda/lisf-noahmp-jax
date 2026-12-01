@@ -27,14 +27,14 @@ Three runs of each kind; one Fortran run; the Fortran time is read from the writ
 
 ## Run it (Discover)
 
-Compute nodes cannot reach PyPI, so the environment is built on a login node; runs go to compute nodes with `sbatch`. The job scripts in `scripts/discover/` carry no account: pass yours with `sbatch -A <account>`. (An account without A100 access: use the CPU scripts.)
+Compute nodes cannot reach PyPI, so the environment is built on a login node; runs go to compute nodes with `sbatch`. The job scripts in `scripts/discover/` carry no account: pass yours with `sbatch -A <account>`. The account is a Slurm account, not your username. List yours with `sacctmgr -nP show assoc user=$USER format=account,partition | grep gpu_a100` (A100 jobs) or `... | grep compute` (CPU jobs); use the first column. (An account without A100 access: use the CPU scripts.)
 
 **1. Build the environment (login node, about 5 minutes).**
 ```bash
 ssh discover                                   # any Discover login node
 module load python/GEOSpyD/24.11.3-0/3.12
 mkdir -p /discover/nobackup/$USER/noahmp && cd /discover/nobackup/$USER/noahmp   # not /tmp or your home: the environment is several GB
-cp /panfs/ccds02/nobackup/people/gtamkin/share_testers/lisf-noahmp-jax-v0.3.4.tar.gz .   # testers; if you received it another way, copy it from there
+cp /panfs/ccds02/nobackup/people/gtamkin/share_testers/lisf-noahmp-jax-v0.3.5.tar.gz .   # testers; if you received it another way, copy it from there
 sha256sum lisf-noahmp-jax-*.tar.gz             # must equal the checksum in the email or message; if not, stop
 tar xzf lisf-noahmp-jax-*.tar.gz && cd lisf-noahmp-jax
 python3 -m venv ../uvboot && ../uvboot/bin/pip install -q uv==0.13.7

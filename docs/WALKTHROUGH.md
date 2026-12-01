@@ -24,9 +24,9 @@ Compute nodes on Discover cannot reach PyPI, so the Python environment is built 
 
 ## 2. Check the install (batch job, about 2 minutes)
 
-Submit `scripts/discover/example_a100.sbatch` (or `example_cpu.sbatch`) with `sbatch -A <your account>`. It runs a 5-day case that ships with Fortran output and compares the two. **You should see**, in `example_a100_<jobid>.out`, one `PASS` line per variable and, last, `RESULT: PASS`.
+Submit `scripts/discover/example_a100.sbatch` (or `example_cpu.sbatch`) with `sbatch -A <your account>`. Your account is a Slurm account, not your username: `sacctmgr -nP show assoc user=$USER format=account,partition | grep gpu_a100` lists the ones that can use the A100 (first column). It runs a 5-day case that ships with Fortran output and compares the two. **You should see**, in `example_a100_<jobid>.out`, one `PASS` line per variable and, last, `RESULT: PASS`.
 
-- If `sbatch` says "invalid account or account/partition": your account may not have A100 access. Use the CPU script, and ask Discover support about GPU access for step 3.
+- If `sbatch` says "invalid account or account/partition": you may have given your username instead of an account, or the account may not have A100 access (use the `sacctmgr` line above). Use the CPU script, and ask Discover support about GPU access for step 3.
 - If it ends `RESULT: FAIL`, that is a finding, not a mistake of yours; send us the file.
 
 ## 3. Run your own experiment (about 4 to 6 minutes)

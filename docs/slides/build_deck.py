@@ -234,9 +234,9 @@ def slides():
         _cards(p, MARGIN + CW + GAP, gy + bh + 18, CW, 150, "FASTER NEXT TIME", [
             "export JAX_COMPILATION_CACHE_DIR=<dir>: later runs skip most of the 2-minute compile.",
             "A longer output interval writes fewer files.",
-            "Step 5 of the README: change something, check it, rerun.",
+            "Step 5 of the README: change the configuration, check it, rerun.",
         ], GREEN, 9.8, 5)
-        footer(p, n, "README.md; docs/WALKTHROUGH.md")
+        footer(p, n, "README.md")
         return p
 
     def s9(n):
@@ -309,7 +309,7 @@ def slides():
         p, y = _page("Start here", "One place to start, and where everything else is.", 28)
         banner(p, MARGIN, y + 4, W - 2 * MARGIN, 44, "Open README.md. Follow 'Run it (Discover)': build, check, run your experiment, look. About one hour.", GREEN, 13)
         rows = [["You want", "Read"],
-                ["what to do first, in order", "docs/WALKTHROUGH.md (your first hour)"],
+                ["to run it, in order", "README.md, 'Run it (Discover)'"],
                 ["what each setting does, what you can change, what to expect, how to work with an agent", "docs/USER_MANUAL.md"],
                 ["what is ported, file by file, and the map between our code and the Fortran", "docs/PORT_INVENTORY.md"],
                 ["the numbers and the evidence", "docs/reports/RESULTS.md"],

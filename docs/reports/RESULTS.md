@@ -4,7 +4,7 @@ Numbers behind the claims in `README.md` and `docs/USER_MANUAL.md`. p99 = 99th p
 
 ## 1. The developer's experiment (Noah-MP 5.0, NLDAS-2 GRIB, CONUS 0.125 deg, 76,180 tiles)
 
-His `lis.config.nldas2.Basic.OL` with only the end date and output directory changed: 1 Oct 2008 00:00 to 1 Dec 2008 00:00, coldstart, 30-minute step, hourly history (1,464 files). Reference: his Fortran LIS 7.8 run (Intel, 60 ranks, job 59119005, 3 Nov 2026). Ours: one A100 40 GB, `scripts/discover/r_case_a100.sbatch` and `r_case_speed.sbatch`.
+His `lis.config.nldas2.Basic.OL` with only five lines changed (the end date, the output directory and the log path under it): 1 Oct 2008 00:00 to 1 Dec 2008 00:00, coldstart, 30-minute step, hourly history (1,464 files). Reference: his Fortran LIS 7.8 run (Intel, 60 ranks, job 59119005, 3 Nov 2026). Ours: one A100 40 GB, `scripts/discover/r_case_a100.sbatch` and `r_case_speed.sbatch`.
 
 ### Speed
 

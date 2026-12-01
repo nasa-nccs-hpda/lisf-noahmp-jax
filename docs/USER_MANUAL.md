@@ -1,6 +1,6 @@
 # User manual
 
-For someone who knows LIS and Noah-MP but has not used this package, and has not used an AI agent. **Start with `README.md`** (the commands) or `docs/WALKTHROUGH.md` (your first hour); come here for what things mean, what you can change, what to expect, and what to do when your experiment needs more. Platform: Discover.
+For someone who knows LIS and Noah-MP but has not used this package, and has not used an AI agent. **Start with `README.md`** (the commands); come here for what things mean, what you can change, what to expect, and what to do when your experiment needs more. Platform: Discover.
 
 Hints are marked **LIS hint**, **Noah-MP hint** and **Agent hint**.
 
@@ -42,12 +42,12 @@ Follow `README.md`. What each step is doing, and what to expect:
 
 ```bash
 lisf-noahmp-jax-check-config -C <case dir> <your lis.config>     # first
-export R_CASE=<case dir>  R_REF=<your Fortran history dir>  DISCOVER_WORK=<scratch>
+export R_CASE=<case dir>  R_CFG=<your lis.config name>  R_REF=<your Fortran history dir>  DISCOVER_WORK=<scratch>
 sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch
-python tools/compare/plot_diff.py $DISCOVER_WORK/rcase/diff_<jobid>.npz figs
+python tools/compare/plot_diff.py $DISCOVER_WORK/rcase/diff_<jobid>.npz figs      # optional
 ```
 
-`r_case_a100.sbatch` uses your `lis.config` with only the end date and the output directory rewritten (`scripts/discover/mkcfg.py`). To change anything else, edit a copy of your `lis.config` and run `lisf-noahmp-jax -C <case dir> <copy>` inside your own `sbatch` script modelled on the one in `scripts/discover/`. `R_CASE` is the directory that your `lis.config`'s relative paths refer to (parameter file, tables, forcing).
+`r_case_a100.sbatch` uses your `lis.config` with five lines rewritten (`scripts/discover/mkcfg.py`): the ending year, month and day, the `Output directory` and the `Diagnostic output file` (README step 3 shows them). To change anything else, edit a copy of your `lis.config` and run `lisf-noahmp-jax -C <case dir> <copy>` inside your own `sbatch` script modelled on the one in `scripts/discover/`. `R_CASE` is the directory that your `lis.config`'s relative paths refer to (parameter file, tables, forcing).
 
 **The output.** Files named `<output dir>/SURFACEMODEL/YYYYMM/LIS_HIST_YYYYMMDDHHMM.d01.nc`. The time in the name is the *end* of the output interval (hourly output: the first file is `...010100`). Variables end in `_inst` (instantaneous), `_tavg` (time-averaged over the interval) or `_acc` (accumulated); `_f_` marks the forcing that went in. Non-land cells hold `-9999`. Units are in each variable's `units` attribute:
 

@@ -1,6 +1,6 @@
 # Paths and variables for the maintainer scripts
 
-Only needed to reproduce our Fortran reference runs and the CONUS benchmarks (`README.md`, step 5). Not needed to run the example or your own case. The repository holds no machine-specific path: scripts read the variables below.
+Only needed to reproduce our Fortran reference runs and the CONUS benchmarks (`README.md`). Not needed to run the example or your own case. The repository holds no machine-specific path: scripts read the variables below.
 
 ## 1. What is outside the repository
 

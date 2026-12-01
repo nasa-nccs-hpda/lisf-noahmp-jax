@@ -33,6 +33,9 @@ Compute nodes cannot reach PyPI, so the environment is built on a login node; ru
 ```bash
 ssh discover                                   # any Discover login node
 module load python/GEOSpyD/24.11.3-0/3.12
+mkdir -p /discover/nobackup/$USER/noahmp && cd /discover/nobackup/$USER/noahmp   # not /tmp or your home: the environment is several GB
+cp <where you saved the tarball>/lisf-noahmp-jax-<version>.tar.gz .              # the location is in the email
+sha256sum lisf-noahmp-jax-*.tar.gz             # must equal the checksum in the email; if not, stop
 tar xzf lisf-noahmp-jax-*.tar.gz && cd lisf-noahmp-jax
 python3 -m venv ../uvboot && ../uvboot/bin/pip install -q uv==0.13.7
 ../uvboot/bin/uv sync --locked --extra test --extra gpu --extra grib --extra plot      # creates ./.venv from uv.lock

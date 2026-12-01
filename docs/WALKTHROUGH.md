@@ -20,7 +20,7 @@ What you receive, what to do with it in what order, and what you should see at e
 
 ## 1. Build the environment (login node, about 5 minutes)
 
-Compute nodes on Discover cannot reach PyPI, so the Python environment is built on a login node. Unpack the tarball, load the Python module, install `uv`, run `uv sync` (the commands in `README.md`, "Run it (Discover)", step 1). The result is a `.venv` directory inside the repository. **You should see:** the last lines list `jax`, `netCDF4`, `pygrib`, and the command prints no error.
+Compute nodes on Discover cannot reach PyPI, so the Python environment is built on a login node. Copy the tarball to a work directory under `/discover/nobackup/$USER` (not `/tmp` or your home) and check its sha256, unpack it, load the Python module, install `uv`, run `uv sync` (the commands in `README.md`, "Run it (Discover)", step 1). The result is a `.venv` directory inside the repository. **You should see:** the last lines list `jax`, `netCDF4`, `pygrib`, and the command prints no error.
 
 ## 2. Check the install (batch job, about 2 minutes)
 

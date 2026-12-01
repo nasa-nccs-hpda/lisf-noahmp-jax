@@ -27,14 +27,14 @@ Three runs of each kind; one Fortran run; the Fortran time is read from the writ
 
 ## Run it (Discover)
 
-Compute nodes cannot reach PyPI, so the environment is built on a login node; runs go to compute nodes with `sbatch`. The job scripts in `scripts/discover/` carry no account: pass yours with `sbatch -A <account>`. The account is a Slurm account, not your username. List yours with `sacctmgr -nP show assoc user=$USER format=account,partition | grep gpu_a100` (A100 jobs) or `... | grep compute` (CPU jobs); use the first column. (An account without A100 access: use the CPU scripts.)
+Compute nodes cannot reach PyPI, so the environment is built on a login node; runs go to compute nodes with `sbatch`. The job scripts in `scripts/discover/` carry no account: pass yours with `sbatch -A s1234` (s1234 is an example). The account is a Slurm account, not your username. List yours with `sacctmgr -nP show assoc user=$USER format=account,partition | grep gpu_a100` (A100 jobs) or `... | grep compute` (CPU jobs); use the first column. (An account without A100 access: use the CPU scripts.)
 
 **1. Build the environment (login node, about 5 minutes).**
 ```bash
 ssh discover                                   # any Discover login node
 module load python/GEOSpyD/24.11.3-0/3.12
 mkdir -p /discover/nobackup/$USER/noahmp && cd /discover/nobackup/$USER/noahmp   # not /tmp or your home: the environment is several GB
-cp /panfs/ccds02/nobackup/people/gtamkin/share_testers/lisf-noahmp-jax-v0.3.7.tar.gz .   # testers; if you received it another way, copy it from there
+cp /panfs/ccds02/nobackup/people/gtamkin/share_testers/lisf-noahmp-jax-v0.3.8.tar.gz .   # testers; if you received it another way, copy it from there
 sha256sum lisf-noahmp-jax-*.tar.gz             # must equal the checksum in the email or message; if not, stop
 tar xzf lisf-noahmp-jax-*.tar.gz && cd lisf-noahmp-jax
 python3 -m venv ../uvboot && ../uvboot/bin/pip install -q uv==0.13.7
@@ -43,8 +43,8 @@ python3 -m venv ../uvboot && ../uvboot/bin/pip install -q uv==0.13.7
 
 **2. Check the install: the 5-day example (batch job, about 2 minutes).**
 ```bash
-sbatch -A <account> -C rome scripts/discover/example_a100.sbatch      # one A100;  CPU: scripts/discover/example_cpu.sbatch
-tail -40 example_a100_<jobid>.out                                      # last line: RESULT: PASS
+sbatch -A s1234 -C rome scripts/discover/example_a100.sbatch   # s1234 = your Slurm account (e.g. s1234, j1102); one A100. CPU: scripts/discover/example_cpu.sbatch
+tail -40 example_a100_59490664.out                            # 59490664 = the job id sbatch printed; last line: RESULT: PASS
 ```
 It runs a small case that ships with Fortran output and prints one PASS or FAIL per variable. FAIL is a result, not your mistake: send us the file.
 
@@ -55,25 +55,33 @@ Your **case directory** is the directory your `lis.config` is written for: the o
 Check first what the port can and cannot run. Shipped example, then yours:
 ```bash
 .venv/bin/lisf-noahmp-jax-check-config -C examples/sgp_5d lis.config          # the 5-day example; last line: RESULT: OK to run
-.venv/bin/lisf-noahmp-jax-check-config -C <your case dir> <your lis.config>   # yours; the config file name is looked for in the current directory, then in the case dir
+.venv/bin/lisf-noahmp-jax-check-config -C /discover/nobackup/projects/eis_freshwater/rabolafi/V5_testing/NLDAS2-v5-testing-OL lis.config.nldas2.Basic.OL   # yours: -C case dir, then the config file name
 ```
 It lists what cannot run (errors) and which settings the port ignores.
 
-Then run it. These three variables need full paths (the job runs from a different directory and node), so use `readlink -f` or write them out:
+Then run it. These four variables need full paths (the job runs from a different directory and node), so use `readlink -f` or write them out:
 ```bash
-export R_CASE=<full path of your case dir>   R_CFG=<your lis.config file name>
-export R_REF=<full path of your Fortran history dir, the one that holds SURFACEMODEL/>   DISCOVER_WORK=<full path of a scratch dir>
-sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch              # 4 to 6 minutes on the developer's case
+export R_CASE=/discover/nobackup/projects/eis_freshwater/rabolafi/V5_testing/NLDAS2-v5-testing-OL        # the case dir: holds your lis.config
+export R_CFG=lis.config.nldas2.Basic.OL                                        # the name of your lis.config file
+export R_REF=$R_CASE/OUTPUT_Basic_OL/netcdf                                    # your Fortran output: your lis.config's "Output directory" under the case dir; it holds SURFACEMODEL/
+export DISCOVER_WORK=/discover/nobackup/$USER/noahmp_work                      # scratch for outputs (about 1,500 files per run)
+sbatch -A s1234 -C rome scripts/discover/r_case_a100.sbatch                    # 4 to 6 minutes on the developer's case
 ```
-(`R_CFG` defaults to `lis.config.nldas2.Basic.OL`, the developer's file name.) The job uses your `lis.config` with only the end date and the output directory changed (default end: 1 Dec 2008), runs, compares with your Fortran output and writes a summary. Output: `$DISCOVER_WORK/rcase/out_<jobid>/SURFACEMODEL/YYYYMM/LIS_HIST_*.nc`.
+(`R_CFG` defaults to `lis.config.nldas2.Basic.OL`, the developer's file name.) The job uses your `lis.config` with only the end date and the output directory changed (default end: 1 Dec 2008), runs, compares with your Fortran output and writes a summary. Output: `$DISCOVER_WORK/rcase/out_59492731/SURFACEMODEL/YYYYMM/LIS_HIST_*.nc`.
 
 **4. Look at the difference.**
 ```bash
-.venv/bin/python tools/compare/plot_diff.py $DISCOVER_WORK/rcase/diff_<jobid>.npz figs
+.venv/bin/python tools/compare/plot_diff.py $DISCOVER_WORK/rcase/diff_59492731.npz figs
 ```
 Writes `figs_overview.png` (where and how much it differs, over time) and `figs_snapshot.png` (Fortran, JAX and their difference for one day).
 
-**5. Change something.** Edit a copy of your `lis.config` (dates, options, parameter table), run `lisf-noahmp-jax-check-config` on it, then `.venv/bin/lisf-noahmp-jax -C <case dir> <copy>` inside your own `sbatch` script modelled on `scripts/discover/r_case_a100.sbatch`. What can be changed, and what happens: `docs/USER_MANUAL.md` section 4.
+**5. Change something.** Edit a copy of your `lis.config` (dates, options, parameter table), check it, then run it inside your own `sbatch` script modelled on `scripts/discover/r_case_a100.sbatch`:
+```bash
+cp $R_CASE/$R_CFG $R_CASE/lis.config.mytest                                                   # edit lis.config.mytest: dates, options, table
+.venv/bin/lisf-noahmp-jax-check-config -C $R_CASE lis.config.mytest
+.venv/bin/lisf-noahmp-jax -C $R_CASE lis.config.mytest                                        # the run itself; put this line in your sbatch script
+```
+What can be changed, and what happens: `docs/USER_MANUAL.md` section 4.
 
 ## What it is not
 

@@ -19,6 +19,7 @@ Three runs of each kind; one Fortran run; the Fortran time is read from the writ
 | You want | Read |
 |---|---|
 | to run it, in order | below |
+| the five-minute slide deck (to review; not needed to run the software) | `docs/slides/noahmp_jax_handoff.pdf` |
 | what each setting does, what you can change, what to expect, what to do when your experiment needs something not ported, how to use an AI agent | `docs/USER_MANUAL.md` |
 | what is ported, file by file | `docs/PORT_INVENTORY.md` |
 | numbers and evidence | `docs/reports/RESULTS.md` |

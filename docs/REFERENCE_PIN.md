@@ -10,7 +10,9 @@ Written 2026-12-14 by a Claude Code session for G. Tamkin. Status: DRAFT, read-o
 | Noah-MP 5.0 physics | NCAR/noahmp `release-v5.0-LIS`, commit `0cd3385` (one modified file, section 3) | `git rev-parse` in the build's submodule |
 | Build tree | `/panfs/ccds02/nobackup/people/gtamkin/dev/lisf_build/lis` (a copy; not a git repository) | listing |
 | Toolchain | GNU 14.2.0 (module `gcc/14.2.0`), serial, no MPI; ESMF 8.8.0 mpiuni; `lisf_deps/env_gnu14.sh` (written 2026-10-21), `env_lis.sh` | file headers and listing |
-| Newest binary | `lisf_build/lis/make/LIS`, built 2026-10-24 14:21, sha256 `4fa47b0b5f01aa499a77b4f2888b43a126a6ac588f1986f016833049364328f1` | `sha256sum` |
+| Build-tree binary | `lisf_build/lis/make/LIS` (file date 2026-10-24 14:21), sha256 `4fa47b0b5f01aa499a77b4f2888b43a126a6ac588f1986f016833049364328f1`; identical to `lisf_run/LIS_mp50_dump` (file date 2026-10-23 16:51), the dump build used for the `mp50v_*` runs | `sha256sum` |
+| Irrigation binary | `lisf_run/LIS_mp50_irr`, sha256 starts `240c2f02…`; differs from the above; built with the irrigation patch (`NoahMP50_main.F90.orig_irr` is in the tree) that the current source no longer carries, so it is not reproducible from this tree | `sha256sum`, listing |
+| Other binaries | `LIS_mp50_mpi` (sha256 starts `46fe8631…`, 2026-11-03), `LIS_mp_hy` (`26ff5828…`, 2026-10-22), `LIS_hy_dbg` (`4c18ef5a…`) | `sha256sum` |
 | Older binary | `lisf_run/LIS` and `lisf_run/conus/LIS` (identical), built 2026-10-21, sha256 `2b9bdec154e3c43ed2af54ba0ce1e1a1bb2063f26d01af81e5bdc0cd63c20d4d` | `sha256sum` |
 | Plugin | `SM_NOAHMP_5_0` is defined in `make/LIS_plugins.h` | grep |
 | Fortran runs | `/panfs/.../dev/lisf_run/` (377 GB): `mp50v_*` option variants (SGP and CONUS), `mp50_rst_mar1`, `rst_a`, `rst_b`, `rst_full`, `conus_hy`, `LIS_mp_hy`, MPI builds `LIS_mp50_mpi*` | listing |
@@ -32,8 +34,10 @@ In the NCAR submodule (`phys/noahmp`, at `0cd3385`), `drivers/lis/NoahmpDriverMa
 ## 4. What is NOT established (do not claim these)
 
 1. That the instrumented driver changes no number against an unmodified build. The hook is expected to only write dumps. Nothing here shows that it does not alter the physics path. A stock build of the same two commits, run on one SGP day and compared with the hooked build, would settle it.
-2. Which binary produced which run directory in `lisf_run/`. The two binaries differ, and the older one predates the `phys` driver edit. Each `mp50v_*` and restart directory needs its binary checked (log dates, config) before it is used as a reference.
-3. That the 24 Oct binary was built from exactly this source state. File dates are consistent with it but are not a proof; `compile14.log` is 67 bytes and holds no build record.
+2. Which binary produced which run directory in `lisf_run/`. By file date, the `mp50v_*` runs (2026-10-23) follow `LIS_mp50_dump` (16:51); this is not a proof. Each directory needs its binary checked before use.
+   - **HYMAP2:** `conus_hy` is Noah-MP **4.0.1**, not 5.0. No Noah-MP 5.0 + HYMAP2 Fortran reference was found.
+   - **Restart:** `rst_a`, `rst_b`, `rst_full` (2026-10-22) predate every 5.0 binary and have no config; they are not 5.0 references. The only 5.0 restart case found is `mp50_rst_mar1` (a dump run, start mode restart, 2017-03-01, one day).
+3. That the build-tree binary was built from exactly this source state. The `phys` driver edit (2026-10-23 16:50) precedes the dump binary (16:51), which is consistent, but not a proof; `compile14.log` is 67 bytes and holds no build record.
 4. The serial HYMAP2 fixes: they change only global-sequence bookkeeping for a serial build. Whether they alter streamflow against a stock MPI build is not tested.
 5. R's own Fortran reference (his 76,180-tile case) is a different run and build. This pin concerns our reference only.
 

@@ -24,10 +24,14 @@ def cmp(a, b):
             if A[k].shape != B[k].shape or np.ascontiguousarray(A[k]).tobytes() != np.ascontiguousarray(B[k]).tobytes()]
     return len(set(A) & set(B)), diff, missing
 files = sorted(glob.glob(A_DIR + "/SURFACEMODEL/*/*.nc"))
-# positive control: two different hours must differ in some variables
-nv, d, m = cmp(files[2], files[11])
-print(f"CONTROL hour3 vs hour12: {nv} variables, {len(d)} differ (must be > 0)")
-assert len(d) > 0, "control failed"
+# positive control: two different hours of run A must differ in some variable
+i, j = (2, 11) if len(files) > 11 else (0, len(files) - 1)
+if len(files) < 2:
+    print("CONTROL skipped: fewer than 2 files"); nv, d, m = 0, [None], []
+else:
+    nv, d, m = cmp(files[i], files[j])
+    print(f"CONTROL file {i} vs {j}: {nv} variables, {len(d)} differ (must be > 0)")
+    assert len(d) > 0, "control failed"
 tot_diff = 0; nfiles = 0; nvars = None
 for f in files:
     g = B_DIR + f[len(A_DIR):]

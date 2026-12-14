@@ -49,9 +49,17 @@ Limits: one day, winter, 616 tiles, default option block, no restart, no routing
 
 Note on method: a first attempt used `ncdump -p`, which this Discover `ncdump` does not accept; it compared two empty streams and reported "0 differences". That result is void and was discarded.
 
+### 3b. Option variants, hooked vs stock (2026-12-14)
+
+The 46 SGP option-variant configurations in `lisf_run/mp50v_sgp_*` (the hooked-build runs from 2026-10-23 and 24: runoff 1 to 4 and 6 to 8, dveg 1 to 3 and 5 to 9, crops 2 to 5, btr, crs, frz, inf, rad, rsf, sfc, tbot, tile drainage, and the irrigation cases) were rerun on 2026-12-14 with both binaries: `LIS_mp50_dump` (hooked) and the stock binary. Each is one day, history every 6 hours (4 files, 51 variables).
+
+**Result:** all 46 variants are bit-identical between the hooked and the stock rerun (0 of 4 files differ in every variant; the control, two different times of the same run, differs in 34 variables each time). The irrigation variants compare the two binaries only, since neither carries the irrigation patch, so they are a hook check, not an irrigation test. Not covered: CONUS variants (no saved history), options not in this list, any run longer than one day.
+
+**The October histories are not a bitwise reference today.** The same hooked binary rerun on `mp50v_sgp_base` today differs from the saved 2026-10-23 history by one float32 step in the last file (for example AvgGrndT_inst by 3.05e-5 K, Albedo_inst by 3e-8), and the stock rerun differs from the saved history in 46 of 46 variants in the same way. Cause not determined. Candidates, none tested: a different node CPU (glibc 2.31 `libm` may pick different code paths by CPU), changed input files, a different environment. Consequence: use these histories only at float32 level (p99), as the existing tables do.
+
 ## 4. What is NOT established (do not claim these)
 
-1. That the instrumented driver changes no number **beyond the case in section 3a**. Section 3a shows the hooked and the stock build agree bit for bit on one SGP day with the default option block. Other options, seasons, the restart path and routing were not run on the stock build.
+1. That the instrumented driver changes no number **beyond the case in section 3a**. Sections 3a and 3b show the hooked and the stock build agree bit for bit on one SGP day (default options), on a two-day restart case, and on 46 option variants (one day each). Seasons other than winter and July, CONUS, routing and runs longer than two days were not run on the stock build.
 2. Which binary produced which run directory in `lisf_run/`. By file date, the `mp50v_*` runs (2026-10-23) follow `LIS_mp50_dump` (16:51); this is not a proof. Each directory needs its binary checked before use.
    - **HYMAP2:** `conus_hy` is Noah-MP **4.0.1**, not 5.0. No Noah-MP 5.0 + HYMAP2 Fortran reference was found.
    - **Restart:** `rst_a`, `rst_b`, `rst_full` (2026-10-22) predate every 5.0 binary and have no config; they are not 5.0 references. The only 5.0 restart case found is `mp50_rst_mar1` (a dump run, start mode restart, 2017-03-01, one day).

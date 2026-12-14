@@ -31,9 +31,27 @@ Compared with `diff -rq`, ignoring `.o`, `.mod`, `.d`, `.a`, `.log`, `*.orig*`.
 
 In the NCAR submodule (`phys/noahmp`, at `0cd3385`), `drivers/lis/NoahmpDriverMainMod.F90` is modified: 1,857 insertions and 247 deletions, last written 2026-10-23 16:50, before the newest binary. It is the call-dump hook (`tools/lis_patches/make_noahmp50_hook.py`, `jaxdump_mp_mod.F90`). The hook's dump output is controlled elsewhere; I did not read it.
 
+## 3a. Stock build and the hooked-versus-stock check (2026-12-14)
+
+**Stock build** (`/panfs/ccds02/nobackup/people/gtamkin/dev/lisf_stock`, 822 MB, 12,078 files): `git archive` of the clone's `lis/` at `95ae9791a`, NCAR/noahmp `0cd3385` with `NoahmpDriverMainMod.F90` reverted to the committed version (`git status` clean), the same generated `make/` files as `lisf_build`. binary sha256 `f5254ab4a7dfe7407a25ee9e0cb252720cbd6d59219839d6177d09500fc7ee49`.
+
+Edits needed to build it in a serial configuration (none in Noah-MP 5.0 code):
+- `noahmp.4.0.1/NoahMP401_setup.F90`: the `#if (!defined HIDE_MPI)` guard around an MPI block, copied from `lisf_build`.
+- `routing/HYMAP3_router/HYMAP3_routing_writerst.F90`: copied from `lisf_build` (moves an `#if (defined SPMD)`; also changes `gtmp1(:,m) = var(:)` to `var(:,m)`).
+- Link line: `-lrt` added by a command-line `LDFLAGS` override (`libesmf.so` needs `shm_open`).
+- Environment: `module load comp/gcc/14.2.0` (GNU Fortran 14.2.0). The module names in `lisf_deps/env_gnu14.sh` (`gcc/14.2.0`, `cmake/3.24.2`) no longer exist on Discover, so that file cannot be sourced today as written (cmake is needed only to rebuild the dependencies).
+
+**Check:** `mp50v_sgp_base`'s `lis.config` (Noah-MP 5.0, SGP, coldstart, 2017-02-01 00:00 to 02-02 00:00, defaults) with only the output interval changed to 1 hr. Run in `.../dev/lisf_cmp/{hooked,stock}` with `LIS_mp50_dump` (sha256 `4fa47b0b…`) and the stock binary.
+
+**Result:** 24 history files, 51 variables each. Comparing the raw bytes of every variable (`tools/compare/h5_bitwise_compare.py`), **0 of 24 files differ**. Positive control: two different hours of the same run differ in 26 of 51 variables, so the method detects differences. File-level bytes differ only in the header (the "created on date" attribute and the 4-byte HDF5 header checksum that follows from it).
+
+Limits: one day, winter, 616 tiles, default option block, no restart, no routing, no irrigation. It shows the dump hook does not change history output in this case, not that it never does.
+
+Note on method: a first attempt used `ncdump -p`, which this Discover `ncdump` does not accept; it compared two empty streams and reported "0 differences". That result is void and was discarded.
+
 ## 4. What is NOT established (do not claim these)
 
-1. That the instrumented driver changes no number against an unmodified build. The hook is expected to only write dumps. Nothing here shows that it does not alter the physics path. A stock build of the same two commits, run on one SGP day and compared with the hooked build, would settle it.
+1. That the instrumented driver changes no number **beyond the case in section 3a**. Section 3a shows the hooked and the stock build agree bit for bit on one SGP day with the default option block. Other options, seasons, the restart path and routing were not run on the stock build.
 2. Which binary produced which run directory in `lisf_run/`. By file date, the `mp50v_*` runs (2026-10-23) follow `LIS_mp50_dump` (16:51); this is not a proof. Each directory needs its binary checked before use.
    - **HYMAP2:** `conus_hy` is Noah-MP **4.0.1**, not 5.0. No Noah-MP 5.0 + HYMAP2 Fortran reference was found.
    - **Restart:** `rst_a`, `rst_b`, `rst_full` (2026-10-22) predate every 5.0 binary and have no config; they are not 5.0 references. The only 5.0 restart case found is `mp50_rst_mar1` (a dump run, start mode restart, 2017-03-01, one day).

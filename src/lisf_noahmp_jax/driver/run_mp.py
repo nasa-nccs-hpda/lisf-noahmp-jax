@@ -10,43 +10,7 @@ from lisf_noahmp_jax.driver.forcing import NLDAS2, MERRA2
 from lisf_noahmp_jax.driver import model_mp, pert as pertmod
 
 f32 = np.float32
-# name -> (units, standard_name, long_name)   [as written by LIS for Noah-MP.5.0]
-META = {
-    "Swnet": ("W m-2", "surface_net_downward_shortwave_flux", "net downward shortwave radiation"),
-    "Lwnet": ("W m-2", "surface_net_downward_longwave_flux", "net downward longwave radiation"),
-    "Qle": ("W m-2", "surface_upward_latent_heat_flux", "latent heat flux"),
-    "Qh": ("W m-2", "surface_upward_sensible_heat_flux", "sensible heat flux"),
-    "Qg": ("W m-2", "downward_heat_flux_in_soil", "soil heat flux"),
-    "Evap": ("kg m-2 s-1", "total_evapotranspiration", "total evapotranspiration"),
-    "Qs": ("kg m-2", "surface_runoff_amount", "surface runoff"),
-    "Qsb": ("kg m-2", "subsurface_runoff_amount", "subsurface runoff amount"),
-    "AvgSurfT": ("K", "surface_temperature", "surface temperature"),
-    "Albedo": ("%", "surface_albedo", "surface albedo"),
-    "SWE": ("kg m-2", "liquid_water_content_of_surface_snow", "snow water equivalent"),
-    "SnowDepth": ("m", "snow_depth", "snow depth"),
-    "SoilMoist": ("m^3 m-3", "soil_moisture_content", "soil moisture content"),
-    "SoilTemp": ("K", "soil_temperature", "soil temperature"),
-    "SmLiqFrac": ("m^3 m-3", "liquid_fraction_of_soil_moisture", "average layer fraction of liquid moisture"),
-    "CanopInt": ("kg m-2", "total_canopy_water_storage", "total canopy water storage"),
-    "Snowcover": ("%", "surface_snow_area_fraction", "snow cover"),
-    "Wind_f": ("m s-1", "wind_speed", "wind speed"),
-    "Tair_f": ("K", "air_temperature", "air temperature"),
-    "Qair_f": ("kg kg-1", "specific_humidity", "specific humidity"),
-    "Psurf_f": ("Pa", "surface_air_pressure", "surface pressure"),
-    "SWdown_f": ("W m-2", "surface_downwelling_shortwave_flux_in_air", "surface downward shortwave radiation"),
-    "LWdown_f": ("W m-2", "surface_downwelling_longwave_flux_in_air", "surface downward longwave radiation"),
-    "RelSMC": ("-", "relative_soil_moisture", "relative soil moisture"),
-    "RHMin": ("%", "min_relative_humidity", "minimum relative humidity"),
-    "TotalPrecip": ("kg m-2", "total_precipitation_amount", "total precipitation amount"),
-    "Landmask": ("-", "landmask", "landmask"), "Landcover": ("-", "landcover", "landcover"),
-    "Soiltype": ("-", "soiltype", "soiltype"), "Elevation": ("m", "elevation", "elevation"),
-    "Greenness": ("-", "green_vegetation_fraction", "green vegetation fraction"),
-}
-TAVG = "Qle Qh Qg Evap AvgSurfT Albedo SoilMoist SoilTemp Wind_f Tair_f Qair_f Psurf_f SWdown_f LWdown_f".split()
-INST = ("Qle Qh Qg Evap Swnet Lwnet AvgSurfT SWE SnowDepth SoilMoist SoilTemp SmLiqFrac CanopInt Snowcover Wind_f Tair_f Qair_f Psurf_f "
-        "SWdown_f LWdown_f Landmask Landcover Soiltype Elevation Greenness RelSMC RHMin").split()
-ACC = "Qs Qsb TotalPrecip".split()
-LAYERED = ("SoilMoist", "SoilTemp", "SmLiqFrac", "RelSMC")
+from lisf_noahmp_jax.driver import output_table as otab
 UDEF = f32(-9999.0)
 
 
@@ -86,12 +50,11 @@ def write_routing_hist(path, S, HP, label, vals):
     ds.close()
 
 
-def write_hist(path, S, label, tavg, acc, inst, tmin, tmax, static):
+def write_hist(path, S, label, fields):
+    """One LIS_HIST file. fields: list of (variable name, data, layered, (units, standard_name, long_name), base name) from output_table.assemble."""
     nr, ncol = S.nr, S.nc
     ds = nc.Dataset(path, "w", format="NETCDF4")
     ds.createDimension("east_west", ncol); ds.createDimension("north_south", nr); ds.createDimension("time", 1)
-    for v in LAYERED:
-        ds.createDimension(f"{v}_profiles", 4)
     ds.missing_value = f32(-9999.0); ds.NUM_SOIL_LAYERS = np.int32(4)
     ds.SOIL_LAYER_THICKNESSES = (S.sldpth * 100).astype(f32)
     ds.title = "LIS land surface model output (Python/JAX port)"
@@ -106,25 +69,17 @@ def write_hist(path, S, label, tavg, acc, inst, tmin, tmax, static):
     def grid(a):
         g = np.full((nr, ncol), -9999.0, f32); g[S.rows, S.cols] = a; return g
 
-    def put(name, arr, layered, base):
-        u, sn, ln = META[base]
-        dims = (f"{base}_profiles", "north_south", "east_west") if layered else ("north_south", "east_west")
+    for name, arr, layered, (u, sn, ln), base in fields:
+        if layered:
+            dn = f"{base}_profiles"
+            if dn not in ds.dimensions:
+                ds.createDimension(dn, len(arr))
+            dims = (dn, "north_south", "east_west")
+        else:
+            dims = ("north_south", "east_west")
         x = ds.createVariable(name, "f4", dims, fill_value=f32(-9999.0))
         x.units, x.standard_name, x.long_name = u, sn, ln
         x[:] = np.stack([grid(a) for a in arr]) if layered else grid(arr)
-    for v in TAVG:
-        if v in LAYERED:
-            put(v + "_tavg", [tavg[f"{v}{k}"] for k in range(1, 5)], True, v)
-        else:
-            put(v + "_tavg", tavg[v], False, v)
-    for v in ACC:
-        put(v + "_acc", acc[v], False, v)
-    for v in INST:
-        if v in LAYERED:
-            put(v + "_inst", [inst[f"{v}{k}"] for k in range(1, 5)], True, v)
-        else:
-            put(v + "_inst", inst[v] if v in inst else static[v], False, v)
-    put("Tair_f_min", tmin, False, "Tair_f"); put("Tair_f_max", tmax, False, "Tair_f")
     ds.close()
 
 
@@ -182,28 +137,31 @@ class LaiTracker:
 def make_chunk(S, step):
     def chunk(par, stat, st, rawK, tmK):
         def body(carry, x):
-            st, acc, cnt, last, tmin, tmax, rh = carry
+            st, sm, cnt, last, mn, mx, rh = carry
             raw, tm = x
             st, diag = step(par, stat, st, raw, tm)
-            acc = {k: acc[k] + diag[k] for k in acc}
-            cnt = cnt + diag["Albedo_n"]
+            # LIS_histDataMod.diagnoseDataEntry: only defined values (not -9999) enter a window
+            ok = {k: diag[k] != f32(-9999.0) for k in diag}
+            sm = {k: sm[k] + jnp.where(ok[k], diag[k], f32(0.0)) for k in sm}
+            cnt = {k: cnt[k] + ok[k].astype(f32) for k in cnt}
+            last = {k: jnp.where(ok[k], diag[k], last[k]) for k in last}
+            mn = {k: jnp.where(ok[k], jnp.minimum(mn[k], diag[k]), mn[k]) for k in mn}
+            mx = {k: jnp.where(ok[k], jnp.maximum(mx[k], diag[k]), mx[k]) for k in mx}
             # RHMin bookkeeping (NoahMP50_main): updated when tair is below the running minimum of the interval
             tair, qair, ps = raw["tair"], raw["qair"], raw["psurf"]
             lower = tair < rh["tmin"]
             es = 611.0 * jnp.exp(2.501E6 / 461.0 * (1. / 273.15 - 1. / tair))
             q2sat = 0.622 * es / (ps - (1. - 0.622) * es)
             rh = {"tmin": jnp.where(lower, tair, rh["tmin"]), "rhmin": jnp.where(lower, qair / q2sat, rh["rhmin"])}
-            tmin = jnp.minimum(tmin, tair); tmax = jnp.maximum(tmax, tair)
-            return (st, acc, cnt, diag, tmin, tmax, rh), (diag["RunsfRate"], diag["RunsbRate"])
+            return (st, sm, cnt, last, mn, mx, rh), (diag["RunsfRate"], diag["RunsbRate"])
         d0 = jax.eval_shape(lambda: step(par, stat, st, jax.tree_util.tree_map(lambda a: a[0], rawK),
                                          jax.tree_util.tree_map(lambda a: a[0], tmK))[1])
-        acc0 = {k: jnp.zeros(a.shape, a.dtype) for k, a in d0.items()}
+        fill = lambda v: {k: jnp.full(a.shape, v, a.dtype) for k, a in d0.items()}
         rh0 = {"tmin": jnp.full_like(rawK["tair"][0], 999.0), "rhmin": st["RHMIN"]}
-        init = (st, acc0, jnp.zeros_like(rawK["tair"][0]), {k: jnp.zeros(a.shape, a.dtype) for k, a in d0.items()},
-                jnp.full_like(rawK["tair"][0], 999.0), jnp.full_like(rawK["tair"][0], -999.0), rh0)
-        (st2, acc, cnt, last, tmin, tmax, rh), ys = jax.lax.scan(body, init, (rawK, tmK))
+        init = (st, fill(0.0), fill(0.0), fill(-9999.0), fill(3.0e38), fill(-3.0e38), rh0)
+        (st2, sm, cnt, last, mn, mx, rh), ys = jax.lax.scan(body, init, (rawK, tmK))
         st2 = dict(st2); st2["RHMIN"] = rh["rhmin"]
-        return st2, acc, cnt, last, tmin, tmax, ys
+        return st2, (sm, cnt, last, mn, mx), ys
     return jax.jit(chunk)
 
 
@@ -372,6 +330,17 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         tile_of = np.full((S.nr, S.nc), -1, np.int64); tile_of[S.rows, S.cols] = np.arange(S.ntile)
         HY = dict(P=HP, step=hymap2.make_router(HP), st=hymap2.initial_state(HP), cfg=hc,
                   tile=jnp.asarray(tile_of[HP.rows, HP.cols]), acc=None, n=0)
+    if "Model output attributes file" not in S.cfg.d:
+        raise ValueError("'Model output attributes file' is not set in the configuration (LIS needs it; the port writes the variables it selects)")
+    tbl_path = P_(S.cfg.s("Model output attributes file"))
+    if not os.path.exists(tbl_path):
+        raise FileNotFoundError(f"model output attributes file not found: {tbl_path}")
+    out_table = otab.read_table(tbl_path)
+    _w, _na, _std = otab.selected(out_table)
+    if _na:
+        print(f"[output table] selected but not available in the port, not written: {' '.join(_na)}", flush=True)
+    if _std:
+        print(f"[output table] standard deviation (std? = 1) is not supported, ignored for: {' '.join(_std)}", flush=True)
     lai_trk = LaiTracker(S.lai_mon, S.dt) if S.o["dveg"] in (7, 8, 9) else None
     par = {k: jnp.asarray(rep(v)) for k, v in S.par.items()}
     stat = {"lat": jnp.asarray(rep(S.lat)), "lon": jnp.asarray(rep(S.lon)), "tbot": jnp.asarray(rep(S.tbot)),
@@ -430,28 +399,21 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         tmK = {k: np.array([r[k] for r in tms], f32) for k in tms[0]}
         tm_["forcing_host"] += time.time() - t
         t = time.time()
-        st, acc, cnt, last, tmin, tmax, ys = chunk(par, stat, st, {k: jnp.asarray(v) for k, v in rawK.items()},
-                                                {k: jnp.asarray(v) for k, v in tmK.items()})
-        jax.block_until_ready(acc)
+        st, accs, ys = chunk(par, stat, st, {k: jnp.asarray(v) for k, v in rawK.items()},
+                             {k: jnp.asarray(v) for k, v in tmK.items()})
+        jax.block_until_ready(accs)
         tm_["device"] += time.time() - t; tm_["chunk_device_s"].append(time.time() - t)
         t = time.time()
-        n = f32(len(times))
-        tavg = {k: np.asarray(v) / n for k, v in acc.items()}
-        cn = np.asarray(cnt)
-        tavg["Albedo"] = np.where(cn > 0, np.asarray(acc["Albedo"]) / np.maximum(cn, 1), UDEF).astype(f32)
-        accum = {k: np.asarray(acc[k]) for k in ACC}
-        inst = {k: np.asarray(v) for k, v in last.items()}
-        last_np = dict(inst)
-        inst["RHMin"] = np.asarray(st["RHMIN"]) * f32(100.0)
-        tmin_, tmax_ = np.asarray(tmin), np.asarray(tmax)
+        sm_, cnt_, last_, mn_, mx_ = ({k: np.asarray(v) for k, v in d.items()} for d in accs)
+        special = {"RHMin": np.asarray(st["RHMIN"]) * f32(100.0)}
         if nens > 1:
             em = lambda d: {k: ens_mean(v, nens) for k, v in d.items()}
-            tavg, accum, inst = em(tavg), em(accum), em(inst)
-            tmin_, tmax_ = ens_mean(tmin_, nens), ens_mean(tmax_, nens)
+            sm_, cnt_, last_, mn_, mx_ = em(sm_), em(cnt_), em(last_), em(mn_), em(mx_)
+            special = em(special)
         now = times[-1]
         d = f"{out_dir}/SURFACEMODEL/{now:%Y%m}"; os.makedirs(d, exist_ok=True)
-        W.submit(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, tavg, accum, inst, tmin_, tmax_,
-                 static_out)
+        fields = otab.assemble(out_table, sm_, cnt_, last_, mn_, mx_, static_out, special)
+        W.submit(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
         if HY is not None:
             t_r = time.time()
             rsf, rsb = np.asarray(ys[0]), np.asarray(ys[1])                     # (K, ntile) mm/s

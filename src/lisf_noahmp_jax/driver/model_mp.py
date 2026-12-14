@@ -125,18 +125,33 @@ def make_step(S, jit=True, phys=None, glac=None):
         qfx = out["ECAN"] + out["ESOIL"] + out["ETRAN"]
         fveg = out["FVEGMP"]
         stc_soil = new["STC"][:, 3:]
+        udef = f32(-9999.0)
+        pcp = raw["pcp"]
+        canopy_ok = (new["CANLIQ"] >= 0.0) & (new["CANICE"] >= 0.0)
+        tws = new["SWE"] + jnp.where(canopy_ok, new["CANLIQ"] + new["CANICE"], f32(0.0))
+        for k in range(4):                                             # NoahMP50_main: TWS = SWE + canopy water + soil water + WA
+            tws = tws + new["SMC"][:, k] * f32(S.sldpth[k]) * f32(1000.0)
+        tws = tws + jnp.where(new["WA"] >= 0.0, new["WA"], f32(0.0))
         diag = {
             "Swnet": out["FSA"], "Lwnet": -out["FIRA"],
             "Qle": lh, "Qh": out["FSH"], "Qg": out["SSOIL"], "Evap": qfx,
-            "Qs": out["RUNSF"] * dt, "Qsb": out["RUNSB"] * dt, "RunsfRate": out["RUNSF"], "RunsbRate": out["RUNSB"],
+            # LIS diagnoses runoff both as a rate (kg m-2 s-1) and as an amount per step (kg m-2); the output table's units pick one
+            "Qs_rate": out["RUNSF"], "Qs_amount": out["RUNSF"] * dt, "Qsb_rate": out["RUNSB"], "Qsb_amount": out["RUNSB"] * dt,
+            "RunsfRate": out["RUNSF"], "RunsbRate": out["RUNSB"],
+            "Rainf": pcp * (f32(1.0) - out["FPICE"]), "Snowf": pcp * out["FPICE"], "Rainf_f": pcp,
             "AvgSurfT": fveg * out["TV"] + (f32(1.0) - fveg) * out["TGB"],
-            "Albedo": jnp.where(valid_alb, sal * f32(100.0), 0.0), "Albedo_n": valid_alb.astype(f32),
+            "VegT": out["TV"], "BareSoilT": out["TGB"], "RadT": out["TRAD"], "AvgGrndT": out["TG"], "VegCanopT": out["TAH"],
+            "VegT2m": out["T2MV"], "ECanop": out["ECAN"], "TVeg": out["ETRAN"], "ESoil": out["ESOIL"], "SubSnow": out["SUBSNOW"],
+            "Emiss_f": out["EMISSI"], "LAI": new["PLAI"], "SAI": new["PSAI"], "TWS": tws,
+            "Albedo": jnp.where(valid_alb, sal, udef),                 # a fraction (LIS), undefined when there is no sunlight
             "SWE": new["SWE"], "SnowDepth": new["SNDPTH"],
             "CanopInt": jnp.where(new["CANLIQ"] < -9000.0, -9999.0, new["CANLIQ"] + new["CANICE"]), "Snowcover": out["FSNO"],
-            "TotalPrecip": raw["pcp"] * dt, "Greenness": fveg,
+            "Greenness": fveg,
             "Wind_f": jnp.sqrt(raw["u"] * raw["u"] + raw["v"] * raw["v"]), "Tair_f": raw["tair"],
             "Qair_f": raw["qair"], "Psurf_f": raw["psurf"], "SWdown_f": raw["swd"], "LWdown_f": raw["lwd"],
         }
+        for k in range(3):
+            diag[f"SnowTProf{k+1}"] = new["STC"][:, k]
         for k in range(4):
             diag[f"SoilMoist{k+1}"] = new["SMC"][:, k]
             diag[f"SoilTemp{k+1}"] = stc_soil[:, k]

@@ -20,7 +20,7 @@ The Noah-MP 5.0 land surface model, as LIS 7.8 runs it, rewritten in JAX (Python
              mpirun -n 60 ./LIS -f lis.config               lisf-noahmp-jax -C <case dir> lis.config
              (60 MPI ranks on CPU nodes)                    (one process, one GPU or a few CPU cores)
   output   OUTPUT/SURFACEMODEL/YYYYMM/         ------>    the same layout and file names,
-             LIS_HIST_YYYYMMDDHHMM.d01.nc                   from a fixed variable list (section 3)
+             LIS_HIST_YYYYMMDDHHMM.d01.nc                   the variables the output table selects (section 3)
   restart  LIS_RST_*.nc                        ------>    written at the end of the run, read with Start mode: restart
 ```
 
@@ -49,20 +49,23 @@ python tools/compare/plot_diff.py $DISCOVER_WORK/rcase/diff_<jobid>.npz figs    
 
 `r_case_a100.sbatch` uses your `lis.config` with five lines rewritten (`scripts/discover/mkcfg.py`): the ending year, month and day, the `Output directory` and the `Diagnostic output file` (README step 3 shows them). To change anything else, edit a copy of your `lis.config` and run `lisf-noahmp-jax -C <case dir> <copy>` inside your own `sbatch` script modelled on the one in `scripts/discover/`. `R_CASE` is the directory that your `lis.config`'s relative paths refer to (parameter file, tables, forcing).
 
-**The output.** Files named `<output dir>/SURFACEMODEL/YYYYMM/LIS_HIST_YYYYMMDDHHMM.d01.nc`. The time in the name is the *end* of the output interval (hourly output: the first file is `...010100`). Variables end in `_inst` (instantaneous), `_tavg` (time-averaged over the interval) or `_acc` (accumulated); `_f_` marks the forcing that went in. Non-land cells hold `-9999`. Units are in each variable's `units` attribute:
+**The output.** Files named `<output dir>/SURFACEMODEL/YYYYMM/LIS_HIST_YYYYMMDDHHMM.d01.nc`. The time in the name is the *end* of the output interval (hourly output: the first file is `...010100`). **The variables written are the ones the `Model output attributes file` selects, as in LIS** (`select?` = 1), named by its `timeavg?` column: `0` gives `<name>_inst` (the last defined value of the interval), `1` gives `<name>_tavg` (the mean of the defined values), `2` gives both, `3` gives `<name>_acc` (their sum); `min/max?` adds `<name>_min` and `<name>_max`. The `units` column picks between a rate (`kg/m2s`) and an amount (`kg/m2`) for `Qs` and `Qsb`, and a `signconv` (`UP` or `DN`) different from the model's flips the sign, as in LIS. The `std?` column is not supported (reported by `lisf-noahmp-jax-check-config`). Variables the table selects that the port does not produce are listed at the start of the run and by the checker (for example `BARE2MT`, which the LIS Noah-MP 5.0 history does not write either). `_f_` marks the forcing that went in. Non-land cells hold `-9999`. Units are in each variable's `units` attribute; they are the ones LIS writes (`Albedo` and `Snowcover` are fractions, unit `-`; `Qs` and `Qsb` are `kg m-2 s-1` as rates). Variables the port can write:
 
 | Variable | Meaning | Units |
 |---|---|---|
 | `Qle`, `Qh`, `Qg` | latent, sensible, ground heat flux | W m-2 |
 | `Swnet`, `Lwnet` | net shortwave and longwave radiation | W m-2 |
-| `Evap` | total evapotranspiration | kg m-2 s-1 |
-| `SWE`, `SnowDepth` | snow water equivalent, snow depth | kg m-2 (= mm), m |
-| `Snowcover` | snow-covered fraction | as LIS writes it |
-| `SoilMoist`, `SmLiqFrac`, `SoilTemp` | by layer (4 layers; 0.1, 0.3, 0.6 and 1.0 m thick in the example) | m3 m-3, m3 m-3, K |
-| `AvgSurfT`, `Albedo`, `CanopInt` | surface temperature, albedo, canopy water | K, %, kg m-2 |
-| `Qs`, `Qsb`, `TotalPrecip` | surface and subsurface runoff, precipitation (accumulated) | kg m-2 |
+| `Evap`, `ECanop`, `TVeg`, `ESoil`, `SubSnow` | total evapotranspiration, canopy evaporation, transpiration, soil evaporation, snow sublimation | kg m-2 s-1 |
+| `Qs`, `Qsb` | surface and subsurface runoff | kg m-2 s-1 (rate) or kg m-2 (amount), by the table's `units` |
+| `Rainf`, `Snowf`, `Rainf_f` | rain and snow after the partition, forcing precipitation | kg m-2 s-1 |
+| `SWE`, `SnowDepth`, `TWS`, `CanopInt` | snow water equivalent, snow depth, terrestrial water storage, canopy water | kg m-2 (= mm), m, mm, kg m-2 |
+| `Snowcover`, `Albedo`, `Greenness`, `Emiss_f`, `LAI`, `SAI` | snow-covered fraction, albedo, vegetation fraction, emissivity, leaf and stem area index | - |
+| `SoilMoist`, `SmLiqFrac`, `RelSMC`, `SoilTemp`, `SnowTProf` | by layer (4 soil layers; 0.1, 0.3, 0.6 and 1.0 m thick in the example; 3 snow layers) | m3 m-3, m3 m-3, -, K, K |
+| `VegT`, `VegCanopT`, `BareSoilT`, `AvgGrndT`, `AvgSurfT`, `RadT`, `VegT2m` | vegetation, canopy air, bare ground, ground, surface and radiative temperature, 2 m vegetation-part temperature | K |
+| `Wind_f`, `Tair_f`, `Qair_f`, `Psurf_f`, `SWdown_f`, `LWdown_f` | the forcing | as LIS |
+| `Landcover`, `Landmask`, `Soiltype`, `Elevation`, `RHMin` | static fields and minimum relative humidity | - , -, -, m, % |
 
-The full fixed list is in section 4.
+The selection logic is in `src/lisf_noahmp_jax/driver/output_table.py`; section 4 lists what the port reads.
 
 ```python
 import netCDF4 as nc, numpy as np
@@ -88,7 +91,7 @@ Legend: **yes** = read and used; **limit** = used within a stated limit; **no** 
 | `Surface model output interval` | limit | Whole hours (`1hr`, `3hr`, `1da`), a multiple of the model step. The command-line option `--hours N` overrides it. |
 | `Output directory` | yes | History files go to `<dir>/SURFACEMODEL/YYYYMM/`. |
 | Tiling: `Minimum cutoff percentage (...)` (six keys) | **no** | The port runs one tile per grid cell. Changing a cutoff changes nothing (an experiment with 0.05 -> 0.1 gave an identical table); the tiling comes from the LDT parameter file. `lisf-noahmp-jax-check-config` lists the six keys as one ignored line. |
-| Output variables (`Model output attributes file`) | **no** | One fixed list is always written: instantaneous `Qle Qh Qg Evap Swnet Lwnet AvgSurfT SWE SnowDepth SoilMoist SoilTemp SmLiqFrac CanopInt Snowcover Wind_f Tair_f Qair_f Psurf_f SWdown_f LWdown_f Landmask Landcover Soiltype Elevation Greenness RelSMC RHMin`; time-averaged `Qle Qh Qg Evap AvgSurfT Albedo SoilMoist SoilTemp` and the forcing fields; accumulated `Qs Qsb TotalPrecip`. A variable that is not in this list is not written. |
+| Output variables (`Model output attributes file`) | **yes (v0.3.3)** | The table selects the variables, the `_inst` / `_tavg` / `_acc` names, `_min` / `_max` and the rate or amount of `Qs` and `Qsb`, as in LIS. Not supported: `std?`. A selected variable the port does not produce (for example `BARE2MT`) is not written and is reported. Before v0.3.3 a fixed list was always written, with `_acc` for `Qs`, `Qsb`, `TotalPrecip`, `Tair_f_min`/`max` and albedo in percent. |
 | Restart | limit | `Output model restart files: 1` writes one restart at the end of the run (the restart-interval key is not read). `Start mode: restart` with `Noah-MP.5.0 restart file` reads one. |
 | Noah-MP 5.0 physics options | limit | Table below. |
 | `Noah-MP.5.0 parameter table` (`NoahmpTable.TBL`) | yes | Section 5. |

@@ -9,7 +9,7 @@ import netCDF4 as nc
 
 ref, jx, ul = sys.argv[1:4]
 N = int(sys.argv[4]) if len(sys.argv) > 4 else 200
-VARS = ["Qle_tavg", "Qh_tavg", "Qg_tavg", "AvgSurfT_tavg", "SWE_inst", "SoilMoist_inst", "SoilTemp_inst"]
+VARS = ["Qle_inst", "Qh_inst", "Qg_inst", "AvgSurfT_inst", "SWE_inst", "SoilMoist_inst", "SoilTemp_inst"]   # AvgSurfT only if the table selects it
 A, B = {}, {}
 files = sorted(glob.glob(f"{ref}/SURFACEMODEL/*/LIS_HIST_*.nc"))
 n = 0

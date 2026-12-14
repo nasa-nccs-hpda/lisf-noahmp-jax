@@ -16,7 +16,7 @@ Measured 2026-11-30 against the Noah-MP 5.0 driver in **NASA-LIS/LISF** (`github
 | Physics options | The standard set (vegetation 4, runoff 3, snow albedo 1, ...) | Most options are accepted; the values tested against the Fortran are in section 4; runoff option 5 (groundwater MMF) is not ported |
 | Forcing | NLDAS-2, GRIB files, 0.125 deg grid | NLDAS-2 (GRIB or netCDF) and MERRA-2; NLDAS-2 grid only |
 | Domain and period | CONUS, 76,180 tiles, 1 Oct 2008 onward | Any part of the NLDAS-2 grid; any period the forcing covers |
-| Time step and output | 30 minutes; hourly history; restart at the end | 30 and 15 minutes tested; history interval from `lis.config`; a fixed list of output variables; restart at the end |
+| Time step and output | 30 minutes; hourly history; restart at the end | 30 and 15 minutes tested; history interval from `lis.config`; the output variables the table selects (from v0.3.3; earlier versions wrote a fixed list); restart at the end |
 | Assimilation, routing, ensembles | none | present; not validated against the Fortran for Noah-MP 5.0 |
 | Irrigation, urban, soil configuration | off, off, 1 | crop yes; irrigation, urban and soil configurations other than 1 are rejected by the driver |
 

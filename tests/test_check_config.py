@@ -43,3 +43,9 @@ def test_config_found_in_case_dir_and_clear_error(tmp_path, monkeypatch):
         assert "not found" in str(e) and "no_such.config" in str(e)
     else:
         raise AssertionError("expected SystemExit")
+
+
+def test_tiling_cutoff_reported_as_ignored(tmp_path):
+    p = _variant(tmp_path, [(r'^(Minimum cutoff percentage \(surface type tiles\):).*', r'\g<1> 0.1')])
+    _, warn = check_config.check(p, EX)
+    assert sum(w.startswith("Minimum cutoff percentage") for w in warn) == 1       # one consolidated line

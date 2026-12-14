@@ -14,7 +14,7 @@ PREFIXES = ("Noah-MP.5.0 ",)
 NEUTRAL = {"", "none", "0", "0.0", '"none"', "off"}
 # keys that describe LIS bookkeeping (tiling, interpolation, output layout, parallel layout, DA/perturbation set-up that is switched off) and
 # whose value does not change what a one-tile-per-cell offline run computes; listing them would bury the keys that matter
-BENIGN = ("Number of ", "Maximum number of ", "Minimum cutoff", "Spatial ", "Temporal ", "Blending", "Output ", "Diagnostic output", "Undefined value",
+BENIGN = ("Number of ", "Maximum number of ", "Spatial ", "Temporal ", "Blending", "Output ", "Diagnostic output", "Undefined value",
           "Surface model types", "Open water model", "Running mode", "Forcing attributes",
           "Data assimilation", "Bias estimation", "Perturbations", "Observation perturbation", "State perturbation", "Forcing perturbation",
           "Landmask", "Slope data", "Aspect data", "Elevation", "LIS domain", "Model restart", "Routing ", "Lake model", "Glacier model",
@@ -78,11 +78,15 @@ def check(cfg_path, case_dir=None):
         except Exception as e:                    # noqa: BLE001  (report whatever the setup raises: unsupported option, missing file or key)
             err.append(f"setup: {type(e).__name__}: {e}")
 
+    cut = [k for k in c.d if k.startswith("Minimum cutoff percentage")]
+    if cut:                                       # one line, not six: the port makes one tile per cell, so a tiling cutoff changes nothing
+        warn.append(f"Minimum cutoff percentage ({len(cut)} keys, e.g. {c.d[cut[0]].split('#')[0].strip()}): not read by this port; changing them has no effect here "
+                    "(the port runs one tile per grid cell; the tiles come from the LDT parameter file, so a different tiling means re-running LDT)")
     lits = source_literals()
     for k, v in c.d.items():
         v0 = v.split("#")[0].strip()
         read = k in lits or any(k.startswith(p) and k[len(p):] in lits for p in PREFIXES) or any(k.startswith(p) and k[len(p) - 1:] in lits for p in PREFIXES)
-        if not read and v0.lower() not in NEUTRAL and not k.startswith(BENIGN):
+        if not read and v0.lower() not in NEUTRAL and not k.startswith(BENIGN) and k not in cut:
             warn.append(f"{k}: {v0}   (not read by this port; changing it has no effect here" + (f": {HINTS[k]}" if k in HINTS else "") + ")")
     return err, warn
 

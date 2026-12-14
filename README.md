@@ -105,7 +105,8 @@ export R_CFG=$DISCOVER_WORK/lis.config.mytest            # a full path is used a
 sbatch -A <account> -C rome scripts/discover/r_case_a100.sbatch
 ```
 - **Dates:** do not edit the ending date in the copy; the job overwrites it. Set it before `sbatch`, for example to stop on 15 Oct: `export END_Y=2008 END_M=10 END_D=15`. The start date is read from your file. Your Fortran output has to cover the period you choose, because the job compares against it.
-- **Anything else** in `lis.config` is used as you wrote it. `docs/USER_MANUAL.md` section 4 says, setting by setting, what can be changed and what happens.
+- **Tiling:** the port runs one tile per grid cell, so the `Minimum cutoff percentage` lines change nothing; the check-config step says so. A different tiling means a new LDT parameter file.
+- **Anything else the checker does not flag** in `lis.config` is used as you wrote it. `docs/USER_MANUAL.md` section 4 says, setting by setting, what can be changed and what happens.
 - To run only the port, with no comparison, use `.venv/bin/lisf-noahmp-jax -C $R_CASE $DISCOVER_WORK/lis.config.mytest` inside your own `sbatch` script modelled on `scripts/discover/r_case_a100.sbatch`.
 
 **6. Look at the difference for the changed run (optional).** The same command with the new job's number. The snapshot hour must fall inside your period, so set it before `sbatch` in step 5 if you shortened the run: `export SNAP=YYYYMMDDHH` (default 2008113012).

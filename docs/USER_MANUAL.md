@@ -87,6 +87,7 @@ Legend: **yes** = read and used; **limit** = used within a stated limit; **no** 
 | `Noah-MP.5.0 model timestep` and `soil timestep` | limit | Must be equal. 15 and 30 minutes are tested; others are accepted but untested. |
 | `Surface model output interval` | limit | Whole hours (`1hr`, `3hr`, `1da`), a multiple of the model step. The command-line option `--hours N` overrides it. |
 | `Output directory` | yes | History files go to `<dir>/SURFACEMODEL/YYYYMM/`. |
+| Tiling: `Minimum cutoff percentage (...)` (six keys) | **no** | The port runs one tile per grid cell. Changing a cutoff changes nothing (an experiment with 0.05 -> 0.1 gave an identical table); the tiling comes from the LDT parameter file. `lisf-noahmp-jax-check-config` lists the six keys as one ignored line. |
 | Output variables (`Model output attributes file`) | **no** | One fixed list is always written: instantaneous `Qle Qh Qg Evap Swnet Lwnet AvgSurfT SWE SnowDepth SoilMoist SoilTemp SmLiqFrac CanopInt Snowcover Wind_f Tair_f Qair_f Psurf_f SWdown_f LWdown_f Landmask Landcover Soiltype Elevation Greenness RelSMC RHMin`; time-averaged `Qle Qh Qg Evap AvgSurfT Albedo SoilMoist SoilTemp` and the forcing fields; accumulated `Qs Qsb TotalPrecip`. A variable that is not in this list is not written. |
 | Restart | limit | `Output model restart files: 1` writes one restart at the end of the run (the restart-interval key is not read). `Start mode: restart` with `Noah-MP.5.0 restart file` reads one. |
 | Noah-MP 5.0 physics options | limit | Table below. |

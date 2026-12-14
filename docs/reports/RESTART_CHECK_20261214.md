@@ -50,9 +50,18 @@ Day 1 (JAX vs stock Fortran, 24 files): Qle p99 8.96e-05, Qh 2.38e-03, SoilTemp 
 - The Fortran reads the JAX-written restart and runs (row 6).
 - The remaining JAX-versus-Fortran difference on day 2 is **not caused by restarts**: JAX started from coldstart (J_C) and JAX started from the Fortran's exact state (J_F) differ from the Fortran by the same amount.
 
+## Melt-hour replay (one step from the exact Fortran state)
+
+Run: the hooked build (`LIS_mp50_dump`, sha256 `4fa47b0b…`) from the same Fortran restart as F_B, 2017-02-02 to 02-03 (run H_B; its history is bit-identical to F_B, 0 of 25 files differ). The dump holds each `NOAHMP_SFLX` call's input and output: 59,136 records (time step 900 s, 96 steps x 616 tiles). `tools/replay/replay_mp50.py` feeds every call's Fortran input state through the JAX physics and compares the output. All options are the default block.
+
+- All 59,136 calls: per-call differences are float32-level for every output field. Largest single-call differences: FSH 0.119 W/m², SSOIL 0.10, SHG 0.16, GHV 0.15 W/m² (all on records without snow), STC 4.6e-4 K, SMC 1.6e-7, SWE 1.2e-10.
+- The 821 records with snow on the ground before the call (`tools/replay` `melt_replay.py`): FSH p99 1.1e-3, max 3.8e-2 W/m²; SSOIL max 4.1e-3; GHV max 1.0e-2; STC max 3.1e-5 K; SWE max 1.2e-10; SNDPTH max 2.9e-11. Not larger than the non-snow records.
+
+Reading: from the Fortran's exact state, one JAX step does not produce differences of the size seen in the closed loop (Qh up to 6.2 W/m² on one tile), neither on snow nor on non-snow records. So the day-2 growth is not a single-step branch error visible in this dump. It is consistent with small per-step differences being amplified over the melt hours on a few tiles. **Not shown:** the trajectory of the worst tile through the melt hours, and a one-ulp perturbation run of JAX against the Fortran, which would say whether the same growth occurs from a rounding-sized change alone. The replay covers one day and the default options.
+
 ## What this does not show
 
-1. **Day 2 is looser than day 1 and the cause is not established.** Differences are quiet until about 11:00 UTC (Qh p99 about 2.5e-3 W/m², like day 1), then grow once 12 snow tiles melt; 14 of 616 tiles ever differ by more than 1 W/m² in Qh, the largest 6.2 W/m² on one tile at 18:00. This resembles the snow-melt and freeze-thaw sensitivity seen before, but whether it is rounding amplified by a threshold (a one-ulp perturbation test, gate G4) or a real branch difference in JAX has not been tested. The Fortran from the JAX restart (F_J, Qh p99 1.6e-2) is 19 times closer to the Fortran than JAX is, so the difference is not only the day-1 state difference being amplified. A replay of the hooked build's call dump for 2017-02-02 11:00 to 19:00 would separate the two.
+1. **Day 2 is looser than day 1; the replay below narrows the cause but does not close it.** Differences are quiet until about 11:00 UTC (Qh p99 about 2.5e-3 W/m², like day 1), then grow once 12 snow tiles melt; 14 of 616 tiles ever differ by more than 1 W/m² in Qh, the largest 6.2 W/m² on one tile at 18:00. See "Melt-hour replay". Whether the growth is rounding amplified at a melt threshold (a one-ulp perturbation test, gate G4, would show it) has not been tested.
 2. Scope: one two-day winter case, 616 tiles, default options, coldstart without snow, no routing, no irrigation, no ensembles. Not run: R's CONUS case, restarts written mid-month by the interval key, restarts with irrigation or crop state.
 3. Authorship: all runs by the author of the port. No independent reproduction.
 

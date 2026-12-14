@@ -59,9 +59,28 @@ Run: the hooked build (`LIS_mp50_dump`, sha256 `4fa47b0b…`) from the same Fort
 
 Reading: from the Fortran's exact state, one JAX step does not produce differences of the size seen in the closed loop (Qh up to 6.2 W/m² on one tile), neither on snow nor on non-snow records. So the day-2 growth is not a single-step branch error visible in this dump. It is consistent with small per-step differences being amplified over the melt hours on a few tiles. **Not shown:** the trajectory of the worst tile through the melt hours, and a one-ulp perturbation run of JAX against the Fortran, which would say whether the same growth occurs from a rounding-sized change alone. The replay covers one day and the default options.
 
+## One-ulp test (gate G4, day 2)
+
+JAX from the Fortran's exact Feb 2 restart (as J_F), with the restart state changed by one float32 step (`np.nextafter`) on every tile: **pA** soil temperature (TSLB) up; **pB** soil moisture and liquid water (SMC, SH2O) up; **pC** TSLB, SMC and SH2O each up or down at random (seed 20261214). Script: `deliver/discover_evidence_20261130/restart_20261214/ulp_run.py`. Each run is compared with the unperturbed J_F (day 2).
+
+| Variable (p99 / max) | JAX vs Fortran (J_F vs F_B) | pA vs J_F | pB vs J_F | pC vs J_F |
+|---|---|---|---|---|
+| Qh, W/m² | 2.95e-01 / 6.21 | 1.57e-01 / 6.25 | 5.97e-04 / 1.15 | 1.47e-01 / 6.21 |
+| Qle, W/m² | 1.26e-02 / 0.57 | 7.01e-03 / 0.23 | 6.71e-05 / 0.061 | 7.38e-03 / 0.53 |
+| Qg, W/m² | 3.68e-01 / 7.86 | 2.00e-01 / 7.93 | 3.90e-04 / 1.39 | 1.92e-01 / 7.84 |
+| SoilTemp, K | 3.00e-03 / 0.91 | 1.22e-03 / 0.58 | 0 / 0.15 | 1.24e-03 / 0.87 |
+| SoilMoist | 8.05e-07 / 4.92e-06 | 1.34e-07 / 6.75e-06 | 2.09e-07 / 3.38e-06 | 2.53e-07 / 6.75e-06 |
+| Tiles with \|dQh\| > 1 W/m² | 15 | 10 (4 shared with the 15) | 1 (1 shared) | 11 (7 shared) |
+
+Reading:
+- A one-ulp change to soil temperature alone reproduces the **maximum** (Qh 6.2 to 6.3 W/m² on single tiles). Soil moisture and liquid water are not the sensitive state (pB).
+- The **p99** of the perturbation is about half of the port-versus-reference p99 (Qh 0.15 to 0.16 against 0.295, a ratio of 1.9 to 2.0). The G4 rule (`PORT_ASSURANCE.md`: port-versus-reference p99 not larger than perturbation-versus-reference p99) is therefore **not strictly met** by this perturbation.
+- The worst tiles overlap only partly (4 and 7 of 15).
+- So the large single-tile differences are the size rounding alone produces at melt. A remaining factor of about 2 in p99 is not shown to be noise; a small real difference in the snow or melt path cannot be ruled out. A stronger perturbation (more state variables, forcing, several seeds) would give a better noise floor.
+
 ## What this does not show
 
-1. **Day 2 is looser than day 1; the replay below narrows the cause but does not close it.** Differences are quiet until about 11:00 UTC (Qh p99 about 2.5e-3 W/m², like day 1), then grow once 12 snow tiles melt; 14 of 616 tiles ever differ by more than 1 W/m² in Qh, the largest 6.2 W/m² on one tile at 18:00. See "Melt-hour replay". Whether the growth is rounding amplified at a melt threshold (a one-ulp perturbation test, gate G4, would show it) has not been tested.
+1. **Day 2 is looser than day 1; the replay and the one-ulp test narrow the cause but do not close it.** Differences are quiet until about 11:00 UTC (Qh p99 about 2.5e-3 W/m²), then grow once 12 snow tiles melt; 15 of 616 tiles exceed 1 W/m² in Qh (worst 6.2 W/m²). See "Melt-hour replay" and "One-ulp test".
 2. Scope: one two-day winter case, 616 tiles, default options, coldstart without snow, no routing, no irrigation, no ensembles. Not run: R's CONUS case, restarts written mid-month by the interval key, restarts with irrigation or crop state.
 3. Authorship: all runs by the author of the port. No independent reproduction.
 

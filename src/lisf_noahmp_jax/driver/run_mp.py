@@ -332,7 +332,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
                   tile=jnp.asarray(tile_of[HP.rows, HP.cols]), acc=None, n=0)
     if "Model output attributes file" not in S.cfg.d:
         raise ValueError("'Model output attributes file' is not set in the configuration (LIS needs it; the port writes the variables it selects)")
-    tbl_path = P_(S.cfg.s("Model output attributes file"))
+    tbl_path = P_(S.cfg.p("Model output attributes file"))
     if not os.path.exists(tbl_path):
         raise FileNotFoundError(f"model output attributes file not found: {tbl_path}")
     out_table = otab.read_table(tbl_path)

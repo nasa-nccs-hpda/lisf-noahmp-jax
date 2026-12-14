@@ -129,3 +129,22 @@ def test_example_table_names_equal_the_fortran_reference():
     d = nc.Dataset(ref[0])
     fortran = {v for v in d.variables if v not in ("lat", "lon", "time")}
     assert names == fortran, (sorted(names - fortran), sorted(fortran - names))
+
+
+def test_table_path_quoted_with_single_or_double_quotes(tmp_path):
+    """R's configuration writes the path in single quotes ('./input/MODEL_OUTPUT_LIST_noahmp5_NLDAS.TBL'); the verification of the first v0.3.3 candidate caught it."""
+    import shutil
+    from lisf_noahmp_jax.driver.config import Config
+    from lisf_noahmp_jax.driver.check_config import check
+    case = tmp_path / "sgp_5d"
+    shutil.copytree(EX, case, ignore=shutil.ignore_patterns("out", "reference"))
+    cfg = case / "lis.config"
+    lines = cfg.read_text().splitlines()
+    key = [i for i, ln in enumerate(lines) if ln.startswith("Model output attributes file")][0]
+    path = lines[key].split(":", 1)[1].split("#")[0].strip().strip("'\"")
+    for quoted in (f"'{path}'", f'"{path}"', path):
+        lines[key] = f"Model output attributes file:           {quoted}"
+        cfg.write_text("\n".join(lines) + "\n")
+        assert Config(str(cfg)).p("Model output attributes file") == path
+        err, _ = check(str(cfg), str(case))
+        assert not [e for e in err if "output attributes" in e], (quoted, err)

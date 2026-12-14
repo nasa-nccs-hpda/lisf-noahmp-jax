@@ -77,7 +77,7 @@ def check(cfg_path, case_dir=None):
         except Exception as e:                    # noqa: BLE001  (report whatever the setup raises: unsupported option, missing file or key)
             err.append(f"setup: {type(e).__name__}: {e}")
 
-    tk = val("Model output attributes file")      # the output table: LIS writes what it selects; so does the port (driver/output_table.py)
+    tk = val("Model output attributes file").strip("'")      # the output table: LIS writes what it selects; so does the port (driver/output_table.py)
     if not tk:
         err.append("Model output attributes file is not set (LIS and the port need it: it selects the history variables)")
     else:

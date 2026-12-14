@@ -26,6 +26,10 @@ class Config:
     def s(self, key):
         return self.d[key].strip().strip('"')
 
+    def p(self, key):
+        """A file or directory value: LIS configurations quote paths with single or double quotes, or not at all."""
+        return self.d[key].strip().strip("\"'")
+
     def f(self, key):
         return float(self.d[key].split()[0])
 

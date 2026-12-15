@@ -14,7 +14,7 @@ The developer's NLDAS-2 / Noah-MP 5.0 experiment: 76,180 tiles, 30-minute step, 
 | JAX v0.3.2, later runs with the XLA cache (manual, 3 runs) | 192 to 218 s | -84.0% to -85.8% | -48.5% to -43.7% |
 | **JAX `perf-10x`, first run, all caches empty** (job 59730243, output to node memory) | **184.9 s** | -86.3% | **-50.4% (2.0x)** |
 | **JAX `perf-10x`, caches filled** (3 runs, output to node memory: 31.2, 31.2, 33.5 s) | **32.0 s (mean)** | **-97.6%** | **-91.4% (11.7x)** |
-| **JAX `perf-10x`, caches filled, history written to the file system** (job 59730238) | **33.5 s** | **-97.5%** | **-91.0% (11.1x)** |
+| **JAX `perf-10x`, caches filled, history written to the file system** (2 runs: 33.5 s, job 59730238; 33.0 s, job 59730339) | **33.3 s (mean)** | **-97.5%** | **-91.1% (11.2x)** |
 
 "Caches filled" means three optional caches, all keyed so a changed code, option, grid, GPU or software version makes a new entry (section 3): the XLA compilation cache (already in v0.3.2), a serialized-executable cache of the compiled chunk, and a per-day forcing cache. The first run fills them.
 The 10x target (373 s to 37 s) is met **only with filled caches**. A first run is 2.0x, because 130 s of its 185 s is the one-time compile (section 4).
@@ -34,7 +34,7 @@ The 10x target (373 s to 37 s) is met **only with filled caches**. A first run i
 
 Defaults: the executable cache and the forcing cache are **off** unless their environment variable names a directory; everything else is on.
 
-## How the 10 s to 373 s steps added up (same code path, one run each)
+## How the time came down (one run each)
 
 Ten days of the case, warm XLA cache, history to disk, one A100, 16 CPUs: v0.3.3 baseline 69.5 s (two runs: 69.0, 69.5), +threads, batched copies, lazy assembly, 4 writers 47.5 s, +executable cache 23.0 s, +packed fetch 18.2 s, with the forcing cache and the later changes 9.6 s (job 59730171).
 Full case, history to node memory: 81.0 s (executable cache, 16 readers) -> 62.5 s (flat-index scatter, output thread) -> 52.3 s (read-ahead thread) -> 48.2 s (shared-memory writers) -> 44.6 s (threaded assembly) -> 31.2 s (forcing cache).
@@ -50,6 +50,7 @@ Not re-run on the full 61-day case: the byte comparison (the 61-day output was w
 
 - A first run is 185 s (2.0x), not 37 s: XLA compile 130 s. It is paid once per (code, grid, option, GPU, software version); a shared cache directory on Discover would let everyone use one run's compile.
 - The caches are keyed on the code, shapes, constants and device kind; the forcing cache additionally assumes the forcing files are unchanged (it keys on the path, variable list and tile map, not on file contents).
+- A third file-system run (job 59730239) failed when the account's file quota ran out (310,000 hard limit) and is not counted; the output of the file-system runs was removed after the comparisons.
 - Single runs on shared nodes: the three warm full runs differ by 2.3 s (31.2 to 33.5 s), runs on other days or nodes were up to 10 s slower in set-up. No claim about other nodes, CPUs counts (one run with 32 CPUs was slower in an earlier version of the code and was not repeated) or GPUs.
 - The execution is 31 s on 16 CPUs of a node used by other jobs; the reduction against the Fortran (60 ranks) is for the same case, the Fortran period ends one day earlier (30 Nov).
 - HYMAP2 routing and soil-moisture assimilation take the synchronous path and were not changed; their speed was not measured here.

@@ -43,6 +43,7 @@ After the last step the GPU is busy 28 s of 31 s wall at a mean of 35% SM utiliz
 ## Agreement
 
 Output is **bit-identical** to the v0.3.3 code on the same case: `tools/compare/h5_bitwise_compare.py` (raw bytes of every variable, positive control passes) on the 10-day case, 241 files, 60 variables per file, 0 files with any variable differing, for the code after the executable cache (job 59727332 and others), the packed fetch, the threaded assembly (job 59729937), the first forcing cache fill and the later run reading the cache (job 59730171), and the executable-cache save run (job 59730106). Only scheduling and I/O changed; the compiled chunk program is the same executable.
+Regression gates on the final tree (`9892240`+docs, Discover): the repository example passes on an A100 (job 59730176) and the full test suite passes on CPU, **54 passed** in 628.7 s (job 59730177; v0.3.3: 50 passed in 627 s; the 4 new tests are the forcing and writer tests below).
 Unit tests added (`tests/test_forcing_speedups.py`): cached time zones and zenith angles bitwise over two days including the day wrap; the read-ahead reader with a worker pool, called from four threads out of order, equal to the serial read, with and without the forcing cache; the shared-memory writer equal to a direct write, also called from six threads.
 Not re-run on the full 61-day case: the byte comparison (the 61-day output was written but the comparison reference is the 10-day v0.3.3 output). The full-case outputs were not compared against a 61-day v0.3.3 reference.
 

@@ -1,0 +1,50 @@
+"""R's request (2026-12): routines named like the Fortran modules. The split must not change a bit: the new SurfaceAlbedo chain against the frozen
+pre-split `albedo` (tests/legacy_albedo.py), under jit and vmap as the driver runs them, for both snow albedo options and random inputs."""
+import os
+import numpy as np
+import pytest
+import jax, jax.numpy as jnp
+
+from lisf_noahmp_jax.physics import noahmp50_jax as nm
+import legacy_albedo as legacy
+
+F32 = np.float32
+
+
+def test_fortran_module_names_exist():
+    for n in ("SnowAgingBats", "SnowAlbedoBats", "SnowAlbedoClass", "GroundAlbedo", "SurfaceAlbedo"):
+        assert callable(getattr(nm, n)), n
+    assert nm.albedo is nm.SurfaceAlbedo          # the old name stays, for the radiation routine and the replay tools
+
+
+def _inputs(n, seed):
+    r = np.random.default_rng(seed)
+    u = lambda lo, hi: r.uniform(lo, hi, n).astype(F32)
+    P = dict(RHOL=np.tile(np.array([0.07, 0.35], F32), (n, 1)), RHOS=np.tile(np.array([0.16, 0.39], F32), (n, 1)),
+             TAUL=np.tile(np.array([0.07, 0.10], F32), (n, 1)), TAUS=np.tile(np.array([0.001, 0.001], F32), (n, 1)),
+             ALBSAT=np.tile(np.array([0.15, 0.30], F32), (n, 1)), ALBDRY=np.tile(np.array([0.27, 0.45], F32), (n, 1)),
+             SWEMX=np.full(n, 1.0, F32), MNSNALB=np.full(n, 0.55, F32), MXSNALB=np.full(n, 0.84, F32), sndecayexp=np.full(n, 0.01, F32),
+             BETADS=np.full(n, 0.5, F32), BETAIS=np.full(n, 0.5, F32), HVB=np.full(n, 0.5, F32), HVT=np.full(n, 20.0, F32),
+             OMEGAS=np.tile(np.array([0.8, 0.4], F32), (n, 1)), RC=np.full(n, 1.2, F32), XL=np.full(n, 0.01, F32))
+    x = dict(cosz=u(-0.1, 1.0), elai=u(0, 6), esai=u(0, 1), tg=u(240, 300), tv=u(240, 300), fsno=u(0, 1), fwet=u(0, 1), smc1=u(0.05, 0.45),
+             sneqvo=u(0, 100), sneqv=u(0, 120), qsnow=np.where(r.random(n) < 0.5, 0, u(0, 5e-4)).astype(F32), fveg=u(0, 1),
+             albold=u(0.4, 0.85), tauss=u(0, 5))
+    x["sneqv"] = np.where(r.random(n) < 0.1, 0, x["sneqv"]).astype(F32)
+    return P, x
+
+
+@pytest.mark.parametrize("alb", [1, 2])
+def test_split_albedo_is_bitwise_identical(alb):
+    P, x = _inputs(4000, 7 + alb)
+    # the optical parameters of the canopy are per call arrays of 2 bands (as P rows)
+    o = {"alb": alb, "rad": 3, "dveg": 4, "crop": 0}
+    args = lambda f: jax.jit(jax.vmap(lambda P_, x_: f(P_, o, 1800.0, x_["cosz"], x_["elai"], x_["esai"], x_["tg"], x_["tv"], x_["fsno"], x_["fwet"],
+                                                       x_["smc1"], x_["sneqvo"], x_["sneqv"], x_["qsnow"], x_["fveg"], x_["albold"], x_["tauss"])))
+    new = args(nm.SurfaceAlbedo)({k: jnp.asarray(v) for k, v in P.items()}, {k: jnp.asarray(v) for k, v in x.items()})
+    old = args(legacy.albedo_before_split)({k: jnp.asarray(v) for k, v in P.items()}, {k: jnp.asarray(v) for k, v in x.items()})
+    fl = lambda t: [np.asarray(a) for a in jax.tree_util.tree_leaves(t)]
+    n_new, n_old = fl(new), fl(old)
+    assert len(n_new) == len(n_old) and n_new
+    assert all(np.isfinite(a).all() for a in n_old), "the synthetic inputs must give finite outputs, or the comparison means nothing"
+    for a, b in zip(n_new, n_old):
+        assert a.tobytes() == b.tobytes()

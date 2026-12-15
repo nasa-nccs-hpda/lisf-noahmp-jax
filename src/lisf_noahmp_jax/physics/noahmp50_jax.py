@@ -411,13 +411,10 @@ def twostream(P, o, ib, ic, cosz, vai, fwet, t, albgrd, albgri, rho, tau, fveg):
     return fab, fres, ftds, ftis, freveg, frebar, gdir, bgap, wgap
 
 
-def albedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, sneqv, qsnow, fveg, albold, tauss):
-    vai = elai + esai
-    wl = elai / jnp.fmax(vai, MPE)
-    ws = esai / jnp.fmax(vai, MPE)
-    rho = [jnp.fmax(P["RHOL"][ib] * wl + P["RHOS"][ib] * ws, MPE) for ib in range(2)]
-    tau = [jnp.fmax(P["TAUL"][ib] * wl + P["TAUS"][ib] * ws, MPE) for ib in range(2)]
-    # snow age
+def SnowAgingBats(P, dt, tg, sneqv, sneqvo, tauss):
+    """Fortran SnowAgingBatsMod (BATS snow aging). Returns (tauss_n, fage) = (SnowAgeNondim, SnowAgeFac).
+    Names: dt = MainTimeStep, tg = TemperatureGrd, sneqv = SnowWaterEquiv, sneqvo = SnowWaterEquivPrev, tauss = SnowAgeNondim (in), P["SWEMX"] = SnowMassFullCoverOld.
+    Constants the Fortran reads from the table: 1.E-6 (1/SnowAgeFacBats), 5.E3 (SnowGrowVapFacBats), 10. (SnowGrowFrzFacBats), 0.3 (SnowSootFacBats)."""
     dela0 = 1.E-6 * dt
     arg = 5.E3 * (1. / TFRZ - 1. / tg)
     age1 = jnp.exp(arg)
@@ -428,21 +425,34 @@ def albedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, sneqv, 
     sge = (tauss + dela) * (1.0 - dels)
     tauss_n = W(sneqv <= 0.0, 0., W(sneqv > 800., 0., jnp.fmax(0., sge)))
     fage = tauss_n / (tauss_n + 1.)
-    albold_n = albold
-    if o["alb"] == 1:
-        sl = 2.0
-        sl1 = 1. / sl
-        sl2 = 2. * sl
-        cf1 = ((1. + sl1) / (1. + sl2 * cosz) - sl1)
-        fzen = jnp.fmax(cf1, 0.)
-        albsni = [0.95 * (1. - 0.2 * fage), 0.65 * (1. - 0.5 * fage)]
-        albsnd = [albsni[0] + 0.4 * fzen * (1. - albsni[0]), albsni[1] + 0.4 * fzen * (1. - albsni[1])]
-    else:
-        alb = P["MNSNALB"] + (albold - P["MNSNALB"]) * jnp.exp(-P["sndecayexp"] * dt / 3600.)
-        alb = W(qsnow > 0., alb + jnp.fmin(qsnow, P["SWEMX"] / dt) * (P["MXSNALB"] - alb) / (P["SWEMX"] / dt), alb)
-        albsni = [alb, alb]
-        albsnd = [alb, alb]
-        albold_n = alb
+    return tauss_n, fage
+
+
+def SnowAlbedoBats(cosz, fage):
+    """Fortran SnowAlbedoBatsMod. Returns (albsni, albsnd) = (AlbedoSnowDif, AlbedoSnowDir), bands (visible, near infrared).
+    Names: cosz = CosSolarZenithAngle, fage = SnowAgeFac. Constants from the table: sl = SolarZenithAdjBats, 0.95 and 0.65 = FreshSnoAlbVisBats and FreshSnoAlbNirBats,
+    0.2 and 0.5 = SnoAgeFacDifVisBats and SnoAgeFacDifNirBats, 0.4 = SzaFacDirVisBats and SzaFacDirNirBats."""
+    sl = 2.0
+    sl1 = 1. / sl
+    sl2 = 2. * sl
+    cf1 = ((1. + sl1) / (1. + sl2 * cosz) - sl1)
+    fzen = jnp.fmax(cf1, 0.)
+    albsni = [0.95 * (1. - 0.2 * fage), 0.65 * (1. - 0.5 * fage)]
+    albsnd = [albsni[0] + 0.4 * fzen * (1. - albsni[0]), albsni[1] + 0.4 * fzen * (1. - albsni[1])]
+    return albsni, albsnd
+
+
+def SnowAlbedoClass(P, dt, qsnow, albold):
+    """Fortran SnowAlbedoClassMod (CLASS snow albedo). Returns alb = AlbedoSnowDir = AlbedoSnowDif = the new SnowAlbedoOld.
+    Names: dt = MainTimeStep, qsnow = SnowfallGround, albold = AlbedoSnowPrev; P["MNSNALB"], P["MXSNALB"], P["sndecayexp"], P["SWEMX"] = the table values of the same names."""
+    alb = P["MNSNALB"] + (albold - P["MNSNALB"]) * jnp.exp(-P["sndecayexp"] * dt / 3600.)
+    alb = W(qsnow > 0., alb + jnp.fmin(qsnow, P["SWEMX"] / dt) * (P["MXSNALB"] - alb) / (P["SWEMX"] / dt), alb)
+    return alb
+
+
+def GroundAlbedo(P, smc1, fsno, albsnd, albsni):
+    """Fortran GroundAlbedoMod, soil surface (SurfaceType = 1). Returns (albgrd, albgri) = (AlbedoGrdDir, AlbedoGrdDif).
+    Names: smc1 = SoilMoisture(1), fsno = SnowCoverFrac, albsnd = AlbedoSnowDir, albsni = AlbedoSnowDif; P["ALBSAT"], P["ALBDRY"] = AlbedoSoilSat, AlbedoSoilDry."""
     inc = jnp.fmax(0.11 - 0.40 * smc1, 0.)
     albgrd = []
     albgri = []
@@ -451,6 +461,27 @@ def albedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, sneqv, 
         albsoi = albsod
         albgrd.append(albsod * (1. - fsno) + albsnd[ib] * fsno)
         albgri.append(albsoi * (1. - fsno) + albsni[ib] * fsno)
+    return albgrd, albgri
+
+
+def SurfaceAlbedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, sneqv, qsnow, fveg, albold, tauss):
+    """Fortran SurfaceAlbedoMod: canopy optical properties, then SnowAgingBats, SnowAlbedoBats or SnowAlbedoClass (option alb), GroundAlbedo,
+    CanopyRadiationTwoStream for direct and diffuse light, and the sunlit fraction. (Before 2026-12 this whole chain was one function, `albedo`.)"""
+    vai = elai + esai
+    wl = elai / jnp.fmax(vai, MPE)
+    ws = esai / jnp.fmax(vai, MPE)
+    rho = [jnp.fmax(P["RHOL"][ib] * wl + P["RHOS"][ib] * ws, MPE) for ib in range(2)]
+    tau = [jnp.fmax(P["TAUL"][ib] * wl + P["TAUS"][ib] * ws, MPE) for ib in range(2)]
+    tauss_n, fage = SnowAgingBats(P, dt, tg, sneqv, sneqvo, tauss)
+    albold_n = albold
+    if o["alb"] == 1:
+        albsni, albsnd = SnowAlbedoBats(cosz, fage)
+    else:
+        alb = SnowAlbedoClass(P, dt, qsnow, albold)
+        albsni = [alb, alb]
+        albsnd = [alb, alb]
+        albold_n = alb
+    albgrd, albgri = GroundAlbedo(P, smc1, fsno, albsnd, albsni)
     fabd = [0, 0]; fabi = [0, 0]; ftdd = [0, 0]; ftid = [0, 0]; ftii = [0, 0]
     albd = [0, 0]; albi = [0, 0]; frevd = [0, 0]; fregd = [0, 0]; frevi = [0, 0]; fregi = [0, 0]
     bgap = f32(0.); wgap = f32(0.)
@@ -475,6 +506,9 @@ def albedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, sneqv, 
                 frevd=[Z(x) for x in frevd], frevi=[Z(x) for x in frevi], fregd=[Z(x) for x in fregd],
                 fregi=[Z(x) for x in fregi], fsun=Z(fsun), bgap=Z(bgap), wgap=Z(wgap),
                 tauss=W(pos, tauss_n, tauss), albold=W(pos, albold_n, albold))
+
+
+albedo = SurfaceAlbedo      # the name before the split into the Fortran modules
 
 
 def radiation(P, o, dt, cosz, tg, tv, fsno, qsnow, fwet, elai, esai, smc1, solad, solai, fveg, albold, tauss,

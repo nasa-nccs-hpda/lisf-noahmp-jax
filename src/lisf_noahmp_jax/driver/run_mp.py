@@ -66,8 +66,10 @@ def write_hist(path, S, label, fields):
     tv = ds.createVariable("time", "f4", ("time",)); tv.units = f"minutes since {label:%Y-%m-%d %H:%M:%S}"; tv[:] = 0.0
     la[:] = S.glat1d; lo[:] = S.glon1d
 
+    flat = np.asarray(S.rows, np.int64) * ncol + np.asarray(S.cols, np.int64)         # one index instead of two: the same grid, built faster
+
     def grid(a):
-        g = np.full((nr, ncol), -9999.0, f32); g[S.rows, S.cols] = a; return g
+        g = np.full(nr * ncol, -9999.0, f32); g[flat] = a; return g.reshape(nr, ncol)
 
     for name, arr, layered, (u, sn, ln), base in fields:
         if layered:
@@ -310,6 +312,11 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     from ..physics import noahmp50_jax, noahmp50_glacier_jax
     step = model_mp.make_step(S, jit=False, phys=noahmp50_jax, glac=noahmp50_glacier_jax)
     chunk = make_chunk(S, step)
+    if os.environ.get("LISJAX_EXEC_CACHE"):
+        from lisf_noahmp_jax.driver.exec_cache import ChunkExecutable
+        chunk = ChunkExecutable(chunk, os.environ["LISJAX_EXEC_CACHE"], extra=repr((sorted(S.o.items()), S.dt, S.dz8w, S.dx, S.veg["ISURBAN"], nens,
+                                                                         # every constant the compiled step captured from the setup (the rest enters as arguments)
+                                                                         np.asarray(S.zsoil).tobytes(), np.asarray(getattr(S, "glacier_idx", [])).tobytes())))
     FP = None
     if S.cfg.s("Forcing perturbation algorithm").lower() != "none":
         assert S.cfg.s("Forcing perturbation algorithm") == "GMAO scheme"
@@ -370,8 +377,8 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     tm_["setup"] += time.time() - t
     nstep = int((end - start).total_seconds() // S.dt)
     K = out_interval_h * 3600 // S.dt
-    for c0 in range(0, nstep, K):
-        t = time.time()
+    def build_forcing(c0):
+        t_b = time.time()
         times = [start + dt.timedelta(seconds=S.dt * (s + 1)) for s in range(c0, min(c0 + K, nstep))]
         raws, tms = [], []
         for now in times:
@@ -397,23 +404,102 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
                         "yearlen": f32(yl), "hour": f32(now.hour), "gprev": f32(pm), "gpost": f32(qm), "gfac": f32(fac)})
         rawK = {k: np.stack([r[k] for r in raws]).astype(f32) for k in raws[0]}
         tmK = {k: np.array([r[k] for r in tms], f32) for k in tms[0]}
-        tm_["forcing_host"] += time.time() - t
-        t = time.time()
-        st, accs, ys = chunk(par, stat, st, {k: jnp.asarray(v) for k, v in rawK.items()},
-                             {k: jnp.asarray(v) for k, v in tmK.items()})
-        jax.block_until_ready(accs)
-        tm_["device"] += time.time() - t; tm_["chunk_device_s"].append(time.time() - t)
-        t = time.time()
-        sm_, cnt_, last_, mn_, mx_ = ({k: np.asarray(v) for k, v in d.items()} for d in accs)
-        special = {"RHMin": np.asarray(st["RHMIN"]) * f32(100.0)}
+        tm_["forcing_build"] = tm_.get("forcing_build", 0.0) + time.time() - t_b          # summed over threads
+        return times, {k: jnp.asarray(v) for k, v in rawK.items()}, {k: jnp.asarray(v) for k, v in tmK.items()}      # host -> device here, off the main thread
+
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    # Forcing of the next chunks is built in background threads while the device and the writers work (numpy releases the GIL in its loops).
+    # The stateful perturbation scheme must run in order, so it keeps the serial path.
+    NT = int(os.environ.get("LISJAX_FORCING_THREADS", "4")) if FP is None else 0
+    fex = ThreadPoolExecutor(NT) if NT > 1 else None
+    starts = list(range(0, nstep, K))
+    futs = {}
+
+    def get_forcing(i):
+        if fex is None:
+            return build_forcing(starts[i])
+        for j in range(i, min(i + NT + 1, len(starts))):
+            if j not in futs:
+                futs[j] = fex.submit(build_forcing, starts[j])
+        return futs.pop(i).result()
+
+    WN = ("sm", "cnt", "last", "mn", "mx")
+    need = otab.needed_windows(out_table)
+    order = [(i, k) for i, w in enumerate(WN) for k in need[w]]
+    packer = {}
+
+    def pack(accs):
+        """Selected windows of one chunk -> one float32 vector on the device (a separate small program: the chunk itself is untouched)."""
+        return jnp.concatenate([jnp.ravel(accs[i][k]) for i, k in order])
+
+    pack_j = jax.jit(pack)
+
+    def fetch(accs):
+        """Device -> host, one transfer: dict of the windows assemble() reads (the same values as copying every array)."""
+        if "ok" not in packer:
+            packer["ok"] = all(accs[i][k].dtype == jnp.float32 for i, k in order)
+            packer["shapes"] = [accs[i][k].shape for i, k in order]
+        if not packer["ok"]:
+            sel = tuple({k: accs[i][k] for k in need[w]} for i, w in enumerate(WN))
+            return tuple(jax.device_get(d) for d in sel)
+        flat = np.asarray(pack_j(accs))
+        out = tuple({} for _ in WN); o = 0
+        for (i, k), shp in zip(order, packer["shapes"]):
+            n = int(np.prod(shp)); out[i][k] = flat[o:o + n].reshape(shp); o += n
+        return out
+
+    def emit(win, rhmin, now):
+        """Windows of one chunk (host arrays) -> fields of the table -> a history file handed to the writer processes. Runs in a small thread pool."""
+        sm_, cnt_, last_, mn_, mx_ = win
+        special = {"RHMin": np.asarray(rhmin) * f32(100.0)}
         if nens > 1:
             em = lambda d: {k: ens_mean(v, nens) for k, v in d.items()}
             sm_, cnt_, last_, mn_, mx_ = em(sm_), em(cnt_), em(last_), em(mn_), em(mx_)
             special = em(special)
-        now = times[-1]
         d = f"{out_dir}/SURFACEMODEL/{now:%Y%m}"; os.makedirs(d, exist_ok=True)
+        t_c = time.time()
         fields = otab.assemble(out_table, sm_, cnt_, last_, mn_, mx_, static_out, special)
-        W.submit(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
+        t_d = time.time()
+        W.submit_fields(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
+        for k_, v_ in (("out_assemble", t_d - t_c), ("out_submit", time.time() - t_d)):
+            tm_[k_] = tm_.get(k_, 0.0) + v_                     # seconds, summed over the threads
+
+    def finish_out(accs, rhmin, now):
+        """Device -> host copy of one chunk's windows (one transfer); the table fields and the file are made by the assembly threads."""
+        t_a = time.time()
+        win = fetch(accs)
+        tm_["out_fetch"] = tm_.get("out_fetch", 0.0) + time.time() - t_a
+        afut.append(aex.submit(emit, win, rhmin, now))
+        while len(afut) > 8:
+            afut.pop(0).result()
+
+    sm_ = cnt_ = last_ = mn_ = mx_ = None
+    sync = HY is not None or DA is not None          # routing and assimilation need this chunk's results before the next one
+    pending = None
+    oex = ThreadPoolExecutor(1)
+    aex = ThreadPoolExecutor(int(os.environ.get("LISJAX_ASSEMBLE_THREADS", "3")))
+    ofut = []
+    afut = []
+    for ci, c0 in enumerate(starts):
+        t = time.time()
+        times, rawK, tmK = get_forcing(ci)
+        tm_["forcing_host"] += time.time() - t
+        t = time.time()
+        st, accs, ys = chunk(par, stat, st, rawK, tmK)
+        now = times[-1]
+        if sync:
+            jax.block_until_ready(accs)
+            tm_["device"] += time.time() - t; tm_["chunk_device_s"].append(time.time() - t)
+            t = time.time()
+            finish_out(accs, st["RHMIN"], now)
+        else:
+            tm_["chunk_device_s"].append(time.time() - t)        # dispatch only: the chunk runs while the previous one is written
+            tm_["device"] += time.time() - t
+            t = time.time()
+            ofut.append(oex.submit(finish_out, accs, st["RHMIN"], now))      # copy, assemble and hand to the writers in order, off the main thread
+            while len(ofut) > 6:                                            # at most 6 chunks of windows alive on the device
+                ofut.pop(0).result()
         if HY is not None:
             t_r = time.time()
             rsf, rsb = np.asarray(ys[0]), np.asarray(ys[1])                     # (K, ntile) mm/s
@@ -453,10 +539,20 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         if progress:
             print(f"[{now}] wrote history  ({time.time()-t_all:.1f}s elapsed)", flush=True)
     t = time.time()
+    for fu in ofut:
+        fu.result()
+    oex.shutdown()
+    for fu in afut:
+        fu.result()
+    aex.shutdown()
+    if fex is not None:
+        fex.shutdown()
     W.close()
     tm_["output"] += time.time() - t
     if restart_out:
         write_restart(restart_out, S, st, end)
+    tm_["out_slotwait"] = getattr(W, "t_slotwait", 0.0)
+    tm_["forcing_read"] = getattr(F, "t_read", 0.0); tm_["forcing_lockwait"] = getattr(F, "t_lockwait", 0.0)
     tm_["total"] = time.time() - t_all
     if timing is not None:
         timing.update(tm_)

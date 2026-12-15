@@ -3,6 +3,8 @@ linear time interpolation of state variables, zenith-angle interpolation of SWdo
 Mirrors lis/metforcing/nldas2/{get,read_nldas2a,timeinterp}_nldas2.F90 and lis/interp/zterp.F90."""
 import datetime as dt
 import os
+import threading
+import time
 import numpy as np
 import netCDF4 as nc
 from . import timeutil as tu
@@ -30,7 +32,8 @@ def _coszenith(lon, lat, lhour, zone, julian):
     return np.minimum(np.maximum(f32(0.0), cz), f32(1.0))
 
 
-def _localtime(gmt, lon):
+def _zone_of(lon):
+    """LIS time zone of each tile (depends on the longitude only)."""
     zone = np.full(np.shape(lon), 25, dtype=np.int32)
     zone = np.where(zone == 25, 1, zone)      # fallthrough value (lon beyond range) -> 1
     found = np.zeros(np.shape(lon), bool)
@@ -38,6 +41,12 @@ def _localtime(gmt, lon):
         hit = (~found) & (lon < f32(-187.5 + 15 * i))
         zone = np.where(hit, 1 if i == 25 else i, zone)
         found |= hit
+    return zone
+
+
+def _localtime(gmt, lon, zone=None):
+    if zone is None:
+        zone = _zone_of(lon)
     change = (zone - 13).astype(f32)
     lhour = gmt + change
     lhour = np.where(lhour < 0, lhour + f32(24), lhour)
@@ -45,18 +54,33 @@ def _localtime(gmt, lon):
     return lhour.astype(f32), zone
 
 
-def zterp1(lat, lon, btime, etime, mbtime, julianb):
-    """zterp with iflag=1: returns (weight1, weight2, czbegdata, czenddata)."""
+def _cz_at(lat, lon, gmt, julian, zone, cache=None):
+    """Cosine of the zenith angle of every tile at GMT hour `gmt` of day `julian` (the begin or end of an hourly interval). The value depends on
+    (gmt, julian) only, so with a cache the end of one hour is reused as the begin of the next: the same function on the same inputs, the same bits."""
+    key = (float(gmt), int(julian))
+    if cache is not None and key in cache:
+        return cache[key]
+    l, z = _localtime(f32(gmt), lon, zone)
+    j = np.where(l > gmt, julian - 1, julian)
+    cz = _coszenith(lon, lat, l, z, j)
+    if cache is not None:
+        if len(cache) > 8:
+            try:
+                cache.pop(next(iter(cache)))
+            except (KeyError, StopIteration, RuntimeError):
+                pass
+        cache[key] = cz
+    return cz
+
+
+def zterp1(lat, lon, btime, etime, mbtime, julianb, zone=None, cache=None):
+    """zterp with iflag=1: returns (weight1, weight2, czbegdata, czenddata). zone, cache: optional (see _zone_of, _cz_at); results do not depend on them."""
     juliane = julianb + (1 if etime <= btime else 0)
     julianmb = julianb + (1 if mbtime < btime else 0)
-    lb, zb = _localtime(f32(btime), lon)
-    le, ze = _localtime(f32(etime), lon)
-    lm, zm = _localtime(f32(mbtime), lon)
-    jb = np.where(lb > btime, julianb - 1, julianb)
-    je = np.where(le > etime, juliane - 1, juliane)
+    lm, zm = _localtime(f32(mbtime), lon, zone)
     jm = np.where(lm > mbtime, julianmb - 1, julianmb)
-    czb = _coszenith(lon, lat, lb, zb, jb)
-    cze = _coszenith(lon, lat, le, ze, je)
+    czb = _cz_at(lat, lon, btime, julianb, zone, cache)
+    cze = _cz_at(lat, lon, etime, juliane, zone, cache)
     czm = _coszenith(lon, lat, lm, zm, jm)
     w1 = np.zeros_like(czm); w2 = np.zeros_like(czm)
     dbm = mbtime - btime if btime <= mbtime else 24 - btime + mbtime
@@ -161,11 +185,22 @@ class NLDAS2:
         self.j = np.floor((self.lats.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.i = np.floor((self.lons.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.alt = alt
+        self._cz = {}
+        self.fcache = os.environ.get("LISJAX_FORCING_CACHE") or None     # optional: per-tile hourly forcing kept as one file per UTC day
+        self.t_read = 0.0; self.t_lockwait = 0.0              # seconds in file reads (inside the lock) and waiting for the lock, summed over threads
+        self._zone = _zone_of(self.lons)                      # time zone of each tile, once (same values as recomputing it every step)
         if alt is not None:
             alat = np.asarray(alt[0], f32); alon = np.asarray(alt[1], f32)
             self.aj = np.floor((alat.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
             self.ai = np.floor((alon.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
+        import hashlib                                         # the forcing cache is keyed by the source, the variables and the tile -> source-cell map (the files are assumed unchanged)
+        _h = hashlib.sha1(repr((os.path.abspath(root), fmt, self.vars)).encode())
+        for _a in (self.j, self.i) + ((self.aj, self.ai) if alt is not None else ()):
+            _h.update(np.ascontiguousarray(_a).tobytes())
+        self._digest = _h.hexdigest()[:16]
         self.cache = {}
+        self._cv = threading.Condition()                     # at() may run in several threads (run_mp prefetch); the reader thread fills the cache
+        self._reader = None; self._stop = False; self._err = None; self._next_t = None; self._max_req = dt.datetime(1900, 1, 1)
         self._ex = None
         self.nproc = int(os.environ.get("LISJAX_FORCING_PROCS", min(8, len(os.sched_getaffinity(0)))))
 
@@ -174,22 +209,104 @@ class NLDAS2:
         return f"{self.root}/{t.year}/{tu.doy(t):03d}/NLDAS_FORA0125_H.A{t:%Y%m%d}.{t:%H}00.{ext}"
 
     def hourly(self, t):
-        """Hourly file values at the tiles. A cache miss reads the next LOOKAHEAD hours in parallel (worker processes: netCDF-C is
-        not thread-safe), so the sequential time loop mostly hits the cache. Values are identical to a serial read."""
-        if t not in self.cache:
-            want = [t + dt.timedelta(hours=k) for k in range(self.LOOKAHEAD) if t + dt.timedelta(hours=k) not in self.cache]
-            pool = self._pool()
-            if pool is None:
-                got = [(w, _read_hour(self._job(w))) for w in want[:1]]
-            else:
-                got = list(zip(want, pool.map(_read_hour, [self._job(w) for w in want])))
-            while len(self.cache) + len(got) > 3 * self.LOOKAHEAD:
-                self.cache.pop(next(iter(self.cache)))
-            for w, r in got:
-                if r is not None:
-                    self.cache[w] = r
-            if t not in self.cache:
+        """Hourly file values at the tiles. Files are read ahead by a dedicated thread (worker processes read, since netCDF-C is not thread-safe) so the
+        callers, which may be several threads working on neighbouring hours, wait only if the reader is behind. Values are identical to a serial read."""
+        if self.nproc <= 1:
+            return self._hourly_serial(t)
+        with self._cv:
+            self._max_req = max(self._max_req, t)
+            if self._reader is None:
+                self._next_t = t
+                self._reader = threading.Thread(target=self._read_ahead, daemon=True)
+                self._reader.start()
+            self._cv.notify_all()
+            t0 = time.time()
+            while t not in self.cache:
+                if t < self._next_t:                      # already read once and no longer cached (evicted, or no such file): read just this hour
+                    break
+                if self._err is not None:
+                    raise self._err
+                self._cv.wait(0.5)
+            self.t_lockwait += time.time() - t0
+            r = self.cache.get(t)
+        if r is None:
+            r = _read_hour(self._job(t))
+            if r is None:
                 raise FileNotFoundError(self._path(t))
+        return r
+
+    KEEP = 16        # hours behind the newest request kept in the cache
+    AHEAD = 40       # hours the reader runs ahead of the newest request
+
+    def _day_cache_path(self, t):
+        return f"{self.fcache}/{self._digest}/{t:%Y%m%d}.npz"
+
+    def _day_from_cache(self, t):
+        """24 hourly dicts of the UTC day starting at t from the forcing cache, or None."""
+        p = self._day_cache_path(t)
+        if not os.path.exists(p):
+            return None
+        try:
+            with np.load(p) as z:
+                arr = {k: z[k] for k in z.files}
+            return [{k: v[h] for k, v in arr.items()} for h in range(24)]
+        except Exception:                                     # unreadable (e.g. a partial copy): read the files instead
+            return None
+
+    def _day_to_cache(self, t, got):
+        arr = {k: np.stack([g[k] for g in got]) for k in got[0]}
+        p = self._day_cache_path(t); os.makedirs(os.path.dirname(p), exist_ok=True)
+        tmp = p[:-4] + f".tmp{os.getpid()}.npz"
+        np.savez(tmp, **arr)
+        os.replace(tmp, p)
+
+    def _read_ahead(self):
+        try:
+            while not self._stop:
+                with self._cv:
+                    while not self._stop and self._next_t > self._max_req + dt.timedelta(hours=self.AHEAD):
+                        self._cv.wait(0.5)
+                    if self._stop:
+                        return
+                    t0 = self._next_t
+                    if self.fcache:                                   # whole UTC days, so a day is one cache file
+                        n = 24 - t0.hour
+                    else:
+                        n = self.LOOKAHEAD // 2
+                    want = [t0 + dt.timedelta(hours=k) for k in range(n)]
+                tr = time.time()
+                day = None
+                if self.fcache and n == 24:
+                    day = self._day_from_cache(t0)
+                if day is not None:
+                    got = list(zip(want, day))
+                else:
+                    got = list(zip(want, self._pool().map(_read_hour, [self._job(w) for w in want])))
+                    if self.fcache and n == 24 and all(r is not None for _, r in got):
+                        self._day_to_cache(t0, [r for _, r in got])
+                with self._cv:
+                    self.t_read += time.time() - tr
+                    for w, r in got:
+                        if r is not None:
+                            self.cache[w] = r
+                    self._next_t = want[-1] + dt.timedelta(hours=1)
+                    lo = self._max_req - dt.timedelta(hours=self.KEEP)
+                    for k in [k for k in self.cache if k < lo]:
+                        del self.cache[k]
+                    self._cv.notify_all()
+        except Exception as e:                                   # surface to the callers
+            with self._cv:
+                self._err = e
+                self._cv.notify_all()
+
+    def _hourly_serial(self, t):
+        if t not in self.cache:
+            r = _read_hour(self._job(t))
+            if r is None:
+                raise FileNotFoundError(self._path(t))
+            while len(self.cache) > 3 * self.LOOKAHEAD:
+                self.cache.pop(next(iter(self.cache)))
+            self.cache[t] = r
         return self.cache[t]
 
     def _job(self, t):
@@ -205,6 +322,11 @@ class NLDAS2:
         return self._ex
 
     def close(self):
+        self._stop = True
+        if self._reader is not None:
+            with self._cv:
+                self._cv.notify_all()
+            self._reader.join(5)
         if self._ex is not None:
             self._ex.shutdown()
             self._ex = None
@@ -220,7 +342,7 @@ class NLDAS2:
         if os.environ.get("LISJAX_ULP_TAIR"):                 # chaos test: air temperature moved by one float32 ulp (default off)
             out["Tair"] = np.nextafter(out["Tair"].astype(f32), f32(np.inf))
         gmt1, gmt2 = tu.gmt_hours(t1), tu.gmt_hours(t2)
-        w1, w2, czb, cze = zterp1(self.lats, self.lons, gmt1, gmt2, tu.gmt_hours(now), tu.doy(now))
+        w1, w2, czb, cze = zterp1(self.lats, self.lons, gmt1, gmt2, tu.gmt_hours(now), tu.doy(now), self._zone, self._cz)
         sw = a["SWdown"] * w1 + b["SWdown"] * w2
         alt = (sw > a["SWdown"]) & (sw > b["SWdown"]) & ((czb < 0.1) | (cze < 0.1))
         sw = np.where(alt, a["SWdown"] * wt1 + b["SWdown"] * wt2, sw)

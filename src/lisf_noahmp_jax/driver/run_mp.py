@@ -376,6 +376,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     nstep = int((end - start).total_seconds() // S.dt)
     K = out_interval_h * 3600 // S.dt
     def build_forcing(c0):
+        t_b = time.time()
         times = [start + dt.timedelta(seconds=S.dt * (s + 1)) for s in range(c0, min(c0 + K, nstep))]
         raws, tms = [], []
         for now in times:
@@ -401,6 +402,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
                         "yearlen": f32(yl), "hour": f32(now.hour), "gprev": f32(pm), "gpost": f32(qm), "gfac": f32(fac)})
         rawK = {k: np.stack([r[k] for r in raws]).astype(f32) for k in raws[0]}
         tmK = {k: np.array([r[k] for r in tms], f32) for k in tms[0]}
+        tm_["forcing_build"] = tm_.get("forcing_build", 0.0) + time.time() - t_b          # summed over threads
         return times, {k: jnp.asarray(v) for k, v in rawK.items()}, {k: jnp.asarray(v) for k, v in tmK.items()}      # host -> device here, off the main thread
 
     import threading
@@ -530,6 +532,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     tm_["output"] += time.time() - t
     if restart_out:
         write_restart(restart_out, S, st, end)
+    tm_["forcing_read"] = getattr(F, "t_read", 0.0); tm_["forcing_lockwait"] = getattr(F, "t_lockwait", 0.0)
     tm_["total"] = time.time() - t_all
     if timing is not None:
         timing.update(tm_)

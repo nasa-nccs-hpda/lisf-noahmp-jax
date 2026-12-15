@@ -3,6 +3,7 @@ linear time interpolation of state variables, zenith-angle interpolation of SWdo
 Mirrors lis/metforcing/nldas2/{get,read_nldas2a,timeinterp}_nldas2.F90 and lis/interp/zterp.F90."""
 import datetime as dt
 import os
+import time
 import numpy as np
 import netCDF4 as nc
 from . import timeutil as tu
@@ -184,6 +185,7 @@ class NLDAS2:
         self.i = np.floor((self.lons.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.alt = alt
         self._cz = {}
+        self.t_read = 0.0; self.t_lockwait = 0.0              # seconds in file reads (inside the lock) and waiting for the lock, summed over threads
         self._zone = _zone_of(self.lons)                      # time zone of each tile, once (same values as recomputing it every step)
         if alt is not None:
             alat = np.asarray(alt[0], f32); alon = np.asarray(alt[1], f32)
@@ -202,17 +204,21 @@ class NLDAS2:
     def hourly(self, t):
         """Hourly file values at the tiles. A cache miss reads the next LOOKAHEAD hours in parallel (worker processes: netCDF-C is
         not thread-safe), so the sequential time loop mostly hits the cache. Values are identical to a serial read."""
+        t0 = time.time()
         with self._lock:
+            self.t_lockwait += time.time() - t0
             return self._hourly(t)
 
     def _hourly(self, t):
         if t not in self.cache:
             want = [t + dt.timedelta(hours=k) for k in range(self.LOOKAHEAD) if t + dt.timedelta(hours=k) not in self.cache]
             pool = self._pool()
+            tr = time.time()
             if pool is None:
                 got = [(w, _read_hour(self._job(w))) for w in want[:1]]
             else:
                 got = list(zip(want, pool.map(_read_hour, [self._job(w) for w in want])))
+            self.t_read += time.time() - tr
             while len(self.cache) + len(got) > 3 * self.LOOKAHEAD:
                 self.cache.pop(next(iter(self.cache)))
             for w, r in got:

@@ -1049,7 +1049,12 @@ def MatrixSolverTriDiagonal(a, b, c, d, pf):
     return p
 
 
-def tsnosoi(P, o, isnow, tbot, zsnso, ssoil, df, hcpct, dt, snowh, stc):
+def SoilSnowThermalDiffusion(P, o, isnow, tbot, zsnso, ssoil, df, hcpct, snowh, stc):
+    """Fortran SoilSnowThermalDiffusionMod: the coefficients of the tridiagonal system for heat diffusion through the snow and soil layers (NL = 7, the top
+    -isnow ones inactive). Returns (ai, bi, ci, rhs) = (MatrixAI, MatrixBI, MatrixCI, RightHandSide), lists of NL.
+    Names: isnow = NumSnowLayerNeg, tbot = TemperatureSoilBottom, zsnso = DepthSnowSoilLayer, ssoil = HeatGroundTotMean, df = ThermConductSnowSoil, hcpct = HeatCapacVolSnowSoil,
+    snowh = SnowDepth, stc = TemperatureSoilSnow; o["tbot"] = OptSoilTemperatureBottom (2 = soil temperature at the bottom from tbot), o["stc"] = OptSnowSoilTempTime;
+    P["ZBOT"] = DepthSoilTempBottom. (Before 2026-12 this and the solver below were one function, `tsnosoi`.)"""
     zbot = P["ZBOT"] - snowh
     pf = isnow + 3
     act = [pf <= p for p in range(NL)]
@@ -1097,6 +1102,14 @@ def tsnosoi(P, o, isnow, tbot, zsnso, ssoil, df, hcpct, dt, snowh, stc):
             ci[k] = f32(0.)
             bi[k] = -(ai[k] + ci[k])
         rhs[k] = eflux[k] / (-denom[k])
+    return ai, bi, ci, rhs
+
+
+def SoilSnowTemperatureSolver(ai, bi, ci, rhs, dt, isnow, stc):
+    """Fortran SoilSnowTemperatureSolverMod: identity rows for the inactive layers, the tridiagonal solution (MatrixSolverTriDiagonal), and the new temperatures
+    stc + solution for the active layers. Names: dt = MainTimeStep, isnow = NumSnowLayerNeg, stc = TemperatureSoilSnow."""
+    act = [isnow + 3 <= p for p in range(NL)]
+    pf = isnow + 3
     # identity rows for inactive layers
     A = [W(act[k], ai[k] * dt, 0.) for k in range(NL)]
     B = [W(act[k], 1. + bi[k] * dt, 1.) for k in range(NL)]
@@ -1104,6 +1117,15 @@ def tsnosoi(P, o, isnow, tbot, zsnso, ssoil, df, hcpct, dt, snowh, stc):
     D = [W(act[k], rhs[k] * dt, 0.) for k in range(NL)]
     sol = MatrixSolverTriDiagonal(A, B, C, D, pf)
     return [W(act[k], stc[k] + sol[k], stc[k]) for k in range(NL)]
+
+
+def SoilSnowTemperatureMain(P, o, isnow, tbot, zsnso, ssoil, df, hcpct, dt, snowh, stc):
+    """Fortran SoilSnowTemperatureMainMod: SoilSnowThermalDiffusion, then SoilSnowTemperatureSolver. Returns the new stc[NL]."""
+    ai, bi, ci, rhs = SoilSnowThermalDiffusion(P, o, isnow, tbot, zsnso, ssoil, df, hcpct, snowh, stc)
+    return SoilSnowTemperatureSolver(ai, bi, ci, rhs, dt, isnow, stc)
+
+
+tsnosoi = SoilSnowTemperatureMain       # the name before the split into the Fortran modules
 
 
 def SoilSnowWaterPhaseChange(P, o, isnow, dt, fact, dz, hcpct, stc, snice, snliq, sneqv, snowh, smc, sh2o):
@@ -2759,7 +2781,7 @@ def sflx_mp(P, x, o):
     psnsha = W(vv_ok, VF["psnsha"], 0.)
     apar = R["parsun"] * R["laisun"] + R["parsha"] * R["laisha"]
     psn = psnsun * R["laisun"] + psnsha * R["laisha"]
-    stc_n = tsnosoi(P, o, isnow, x["TBOT"], zsnso, ssoil, df, hcpct, dt, snowh, stc)
+    stc_n = SoilSnowTemperatureMain(P, o, isnow, x["TBOT"], zsnso, ssoil, df, hcpct, dt, snowh, stc)
     if o["stc"] == 2:             # adjusting snow surface temperature after the soil/snow temperature solve
         adj2 = (snowh > 0.05) & (tg_n > TFRZ)
         tgv_a = f32(TFRZ) + 0. * tgv_pre

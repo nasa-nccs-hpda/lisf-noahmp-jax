@@ -19,6 +19,9 @@ plus `tests/test_fortran_modules.py` (the new chain against the frozen old routi
 | SnowThermalPropertyMod | `SnowThermalProperty` | inside `thermoprop` |
 | SoilThermalPropertyMod | `SoilThermalProperty` | inside `thermoprop` |
 | GroundThermalPropertyMod | `GroundThermalProperty` | `thermoprop` |
+| SoilSnowThermalDiffusionMod | `SoilSnowThermalDiffusion` | inside `tsnosoi` |
+| SoilSnowTemperatureSolverMod | `SoilSnowTemperatureSolver` | inside `tsnosoi` |
+| SoilSnowTemperatureMainMod | `SoilSnowTemperatureMain` | `tsnosoi` |
 
 ## Done: renamed (the JAX routine is exactly one Fortran module)
 
@@ -33,7 +36,7 @@ plus `tests/test_fortran_modules.py` (the new chain against the frozen old routi
 ## Not done
 
 - Routines that stand for several Fortran modules and have not been split: `sfcdif1` (ResistanceAboveCanopyMost, ResistanceBareGroundMost), `sfcdif2` (Chen97), `vege_flux`,
-  `bare_flux` (ResistanceGroundEvaporation, SurfaceEnergyFluxVegetated/BareGround), `tsnosoi` (SoilSnowTemperatureMain, Solver, ThermalDiffusion), `canwater` (CanopyHydrology,
+  `bare_flux` (ResistanceGroundEvaporation, SurfaceEnergyFluxVegetated/BareGround), `canwater` (CanopyHydrology,
   CanopyWaterIntercept), `infil` (RunoffSurfaceBats, TopModelEqui, TopModelGrd, FreeDrain: the code is the FreeDrain one), `zwteq`, `runoff_dvic`, `soilwater`, `groundwater`,
   `tile_drainage`, `irrigation_prepare`, `carbon_nature`, `carbon_crop`, and the top-level `sflx_mp` (eight modules).
 - Fortran variable names. The routines use the short names of the older monolithic Noah-MP (`tg`, `tv`, `fsno`, `sneqv`); the 5.0 modules use long names (`TemperatureGrd`,

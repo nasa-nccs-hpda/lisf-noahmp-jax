@@ -74,3 +74,25 @@ def test_split_thermal_property_is_bitwise_identical(tksno):
     assert nm.thermoprop is nm.GroundThermalProperty
     for fn in ("SnowThermalProperty", "SoilThermalProperty", "GroundThermalProperty"):
         assert callable(getattr(nm, fn))
+
+
+@pytest.mark.parametrize("tbot,stc_opt", [(1, 1), (2, 1), (2, 2), (1, 3)])
+def test_split_soil_snow_temperature_is_bitwise_identical(tbot, stc_opt):
+    import legacy_tsnosoi as lts
+    n = 3000; r = np.random.default_rng(300 + 10 * tbot + stc_opt)
+    u = lambda lo, hi, *sh: r.uniform(lo, hi, (n,) + sh).astype(F32)
+    P = dict(ZBOT=np.full(n, 8.0, F32))
+    zs = np.cumsum(r.uniform(0.03, 0.4, (n, 7)), axis=1).astype(F32)
+    x = dict(isnow=r.integers(-3, 1, n).astype(np.int32), tbot=u(260, 285), zsnso=-zs, ssoil=u(-50, 50), df=u(0.05, 2.5, 7), hcpct=u(1.0e5, 3.0e6, 7),
+             snowh=u(0, 1), stc=u(255, 290, 7))
+    o = {"tbot": tbot, "stc": stc_opt}
+
+    def run(f):
+        def one(P_, x_):
+            return jnp.stack(f(P_, o, x_["isnow"], x_["tbot"], [x_["zsnso"][i] for i in range(7)], x_["ssoil"], [x_["df"][i] for i in range(7)],
+                               [x_["hcpct"][i] for i in range(7)], 1800.0, x_["snowh"], [x_["stc"][i] for i in range(7)]))
+        return np.asarray(jax.jit(jax.vmap(one))({k: jnp.asarray(v) for k, v in P.items()}, {k: jnp.asarray(v) for k, v in x.items()}))
+    new, old = run(nm.SoilSnowTemperatureMain), run(lts.tsnosoi_before_split)
+    assert np.isfinite(old).all(), "the synthetic inputs must give finite outputs"
+    assert new.tobytes() == old.tobytes()
+    assert nm.tsnosoi is nm.SoilSnowTemperatureMain

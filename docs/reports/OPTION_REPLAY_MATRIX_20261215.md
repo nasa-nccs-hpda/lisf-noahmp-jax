@@ -131,7 +131,7 @@ So for Chen97, Jarvis, CLASS albedo, BATS runoff and micro irrigation the replay
 tested separately) it is **not**: the Fortran output on these records is equally close to the default option's result. A test that separates them needs records where supercooled water or infiltration-limited
 rain matters (a cold, partly frozen soil; a heavy rain on dry soil). I did not look for such records. `TopModel` runoff 1 and 2 (`run` 1, 2) and sprinkler irrigation were not mutation-tested.
 
-The twelve cases are now in the test suite (`tests/data/noahmp50_{sfc2,crs2,frz2,alb2,run1,run2,run4,run8ga,run8sp,irrm2,irrt2m1}`, `test_noahmp50_p_options`); the comment above the test records the same limitation.
+The eleven cases are now in the test suite (`tests/data/noahmp50_{sfc2,crs2,frz2,alb2,run1,run2,run4,run8ga,run8sp,irrm2,irrt2m1}`, `test_noahmp50_p_options`); the comment above the test records the same limitation.
 
 **What I have not done:** change `PORT_INVENTORY.md`. Whether replay evidence on these dumps moves a module from P to T under that file's definition ("compared against the real Fortran LIS ... replay tests in
 `tests/` and closed-loop runs in `docs/reports/`") is for the owner to decide. The replay tests in `tests/` still hold only the cases listed in `tests/README.md`; to make this evidence part of the CI suite,

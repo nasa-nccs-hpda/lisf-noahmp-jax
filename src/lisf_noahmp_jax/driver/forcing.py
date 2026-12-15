@@ -23,6 +23,27 @@ def _cos32(x):
     return np.cos(np.asarray(x, f32).astype(np.float64)).astype(f32)
 
 
+def _libm_trig():
+    """glibc's sinf/cosf through ctypes (element by element: slow, for validation only). LISJAX_LIBM_TRIG=1 selects them; with them the ERA5 and NLDAS-2
+    shortwave of the SGP case is bit-identical to LIS (the Fortran calls the same C library), without them 99.4 to 99.8% of the values are."""
+    import ctypes, ctypes.util
+    lib = ctypes.CDLL(ctypes.util.find_library("m") or "libm.so.6")
+    lib.sinf.restype = ctypes.c_float; lib.sinf.argtypes = [ctypes.c_float]
+    lib.cosf.restype = ctypes.c_float; lib.cosf.argtypes = [ctypes.c_float]
+
+    def mk(fn):
+        def g(x):
+            x = np.ascontiguousarray(np.asarray(x, f32)); out = np.empty(x.shape, f32); o = out.reshape(-1)
+            for i, v in enumerate(x.reshape(-1).tolist()):
+                o[i] = fn(v)
+            return out
+        return g
+    return mk(lib.sinf), mk(lib.cosf)
+
+
+if os.environ.get("LISJAX_LIBM_TRIG"):
+    _sin32, _cos32 = _libm_trig()
+
 _LAT_TRIG = {}
 
 

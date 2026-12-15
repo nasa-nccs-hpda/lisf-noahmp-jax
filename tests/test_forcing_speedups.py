@@ -1,4 +1,5 @@
 """The forcing speed-ups (cached time-zone map, cached zenith angles of the hourly interval ends) must not change a single bit."""
+import pytest
 import numpy as np
 from lisf_noahmp_jax.driver import forcing as fo
 
@@ -140,3 +141,14 @@ def test_coszenith_equals_elementwise_double_precision_trig():
     ref = np.minimum(np.maximum(f32(0.0), sin_(dec) * sin_(llat) + cos_(dec) * cos_(llat) * cos_(omega)), f32(1.0))
     got = fo._coszenith(lon, lat, lhour, zone, jul)
     assert ref.tobytes() == got.tobytes()
+
+
+def test_libm_trig_within_a_few_ulp_of_the_fast_trig():
+    ctypes_util = pytest.importorskip("ctypes.util")
+    if not ctypes_util.find_library("m"):
+        pytest.skip("no libm")
+    sin_l, cos_l = fo._libm_trig()
+    x = np.random.default_rng(2).uniform(-7, 7, 2000).astype(f32)
+    for fast, slow in ((fo._sin32, sin_l), (fo._cos32, cos_l)):
+        a, b = fast(x), slow(x)
+        assert np.max(np.abs(a - b)) <= 2e-7 + 1e-7 * np.max(np.abs(a))        # at most a couple of ulp apart

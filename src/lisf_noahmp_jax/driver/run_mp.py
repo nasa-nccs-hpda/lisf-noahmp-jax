@@ -7,6 +7,7 @@ import jax.experimental
 import netCDF4 as nc
 from lisf_noahmp_jax.driver.params_mp50 import SetupMP50
 from lisf_noahmp_jax.driver.forcing import NLDAS2, MERRA2
+from lisf_noahmp_jax.driver.era5 import ERA5
 from lisf_noahmp_jax.driver import model_mp, pert as pertmod
 
 f32 = np.float32
@@ -302,6 +303,9 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         F = NLDAS2(P_(fd), S.lat, S.lon, fmt=ffmt, t_ref=start)
     elif src == "MERRA2":
         F = MERRA2(P_(S.cfg.s("MERRA2 forcing directory")), S.lat, S.lon)
+    elif src == "ERA5":
+        F = ERA5(P_(S.cfg.p("ERA5 forcing directory")), P_(S.cfg.p("ERA5 forcing tile to grid mapping file")), S.lat, S.lon,
+                 interp=S.cfg.s("Spatial interpolation method (met forcing)"))
     else:
         raise ValueError(f"forcing source {src!r} not ported")
     nens = S.cfg.i("Number of ensembles per tile") if "Number of ensembles per tile" in S.cfg.d else 1

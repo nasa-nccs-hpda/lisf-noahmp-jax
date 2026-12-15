@@ -49,8 +49,10 @@ def check(cfg_path, case_dir=None):
     if val("Land surface model") != "Noah-MP.5.0":
         err.append(f"Land surface model {val('Land surface model')!r}: only Noah-MP.5.0 is supported")
     src = val("Met forcing sources")
-    if not (src.startswith("NLDAS2") or src == "MERRA2"):
-        err.append(f"Met forcing sources {src!r}: only 'NLDAS2 netcdf', 'NLDAS2 grib' and 'MERRA2' are ported")
+    if not (src.startswith("NLDAS2") or src in ("MERRA2", "ERA5")):
+        err.append(f"Met forcing sources {src!r}: only 'NLDAS2 netcdf', 'NLDAS2 grib', 'MERRA2' and 'ERA5' are ported")
+    if src == "ERA5" and val("Spatial interpolation method (met forcing)", "").strip('"').lower() != "bilinear":
+        err.append("ERA5 forcing is ported with 'Spatial interpolation method (met forcing): bilinear' only (not budget-bilinear or neighbor)")
     if val("Number of nests", "1") not in ("1", ""):
         err.append("Number of nests > 1 is not ported")
     r = val("Routing model", "none").lower()

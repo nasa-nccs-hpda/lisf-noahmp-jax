@@ -1,7 +1,7 @@
 """LIS-style front end of the Python/JAX port: reads a LIS configuration file (lis.config), picks the land surface model, and runs the
 period given by the 'Starting ...' / 'Ending ...' keys, writing LIS-style history files under 'Output directory'.
 usage: python -m lisf_noahmp_jax.driver.lis [-C CASE_DIR] lis.config
-Supported 'Land surface model': Noah-MP.5.0. Forcing: NLDAS2 (netcdf or grib), MERRA2."""
+Supported 'Land surface model': Noah-MP.5.0. Forcing: NLDAS2 (netcdf or grib), MERRA2, ERA5 (bilinear)."""
 import sys, os, datetime as dt, argparse
 from lisf_noahmp_jax.driver.config import Config
 
@@ -50,6 +50,8 @@ def main(argv=None):
         fdir = P(forcing_source(c.s, src)[1])
     elif src == "MERRA2":
         fdir = P(c.s("MERRA2 forcing directory"))
+    elif src == "ERA5":
+        fdir = P(c.p("ERA5 forcing directory"))
     else:
         raise SystemExit(f"forcing source {src!r} is not ported")
     tm = {}

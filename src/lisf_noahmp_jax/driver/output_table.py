@@ -212,3 +212,23 @@ def assemble(table, sm, cnt, last, mn, mx, static, special):
         if e.minmax:
             add(f"{name}_min", lo(), name, kind, lay); add(f"{name}_max", hi(), name, kind, lay)
     return out
+
+
+def needed_windows(table):
+    """Which diagnostic windows assemble() reads for this table: dict {sm, cnt, last, mn, mx} -> sorted list of diagnostic keys.
+    Everything else the chunk accumulates is never written, so it need not be copied to the host."""
+    need = {"sm": set(), "cnt": set(), "last": set(), "mn": set(), "mx": set()}
+    for name, e in table.items():
+        if not e.select or name in STATIC or name in SPECIAL or name not in REG:
+            continue
+        keys, _ = keys_for(e, name)
+        need["cnt"].update(keys)
+        if e.timeavg in (0, 2):
+            need["last"].update(keys)
+        if e.timeavg in (1, 2):
+            need["sm"].update(keys)
+        if e.timeavg == 3:
+            need["sm"].update(keys)
+        if e.minmax:
+            need["mn"].update(keys); need["mx"].update(keys)
+    return {w: sorted(v) for w, v in need.items()}

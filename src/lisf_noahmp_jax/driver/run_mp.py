@@ -420,10 +420,35 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
                 futs[j] = fex.submit(build_forcing, starts[j])
         return futs.pop(i).result()
 
+    WN = ("sm", "cnt", "last", "mn", "mx")
+    need = otab.needed_windows(out_table)
+    order = [(i, k) for i, w in enumerate(WN) for k in need[w]]
+    packer = {}
+
+    def pack(accs):
+        """Selected windows of one chunk -> one float32 vector on the device (a separate small program: the chunk itself is untouched)."""
+        return jnp.concatenate([jnp.ravel(accs[i][k]) for i, k in order])
+
+    pack_j = jax.jit(pack)
+
+    def fetch(accs):
+        """Device -> host, one transfer: dict of the windows assemble() reads (the same values as copying every array)."""
+        if "ok" not in packer:
+            packer["ok"] = all(accs[i][k].dtype == jnp.float32 for i, k in order)
+            packer["shapes"] = [accs[i][k].shape for i, k in order]
+        if not packer["ok"]:
+            sel = tuple({k: accs[i][k] for k in need[w]} for i, w in enumerate(WN))
+            return tuple(jax.device_get(d) for d in sel)
+        flat = np.asarray(pack_j(accs))
+        out = tuple({} for _ in WN); o = 0
+        for (i, k), shp in zip(order, packer["shapes"]):
+            n = int(np.prod(shp)); out[i][k] = flat[o:o + n].reshape(shp); o += n
+        return out
+
     def finish_out(accs, rhmin, now):
         """Device -> host copy of one chunk's windows (one batched transfer), then the history file of that interval."""
         nonlocal sm_, cnt_, last_, mn_, mx_
-        sm_, cnt_, last_, mn_, mx_ = jax.device_get(accs)
+        sm_, cnt_, last_, mn_, mx_ = fetch(accs)
         special = {"RHMin": np.asarray(rhmin) * f32(100.0)}
         if nens > 1:
             em = lambda d: {k: ens_mean(v, nens) for k, v in d.items()}

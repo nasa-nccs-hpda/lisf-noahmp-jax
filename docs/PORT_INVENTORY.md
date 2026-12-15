@@ -26,12 +26,12 @@ Everything the developer's run uses is ported and was tested: coldstart, NLDAS-2
 
 | Status | Files | % of files | Lines | % of lines | What |
 |---|---|---|---|---|---|
-| T ported and compared | 105 | 40.1% | 16,933 | 36.1% | 7 LIS driver files + 98 physics modules |
-| P ported, not compared | 25 | 9.5% | 4,477 | 9.5% | 2 restart files, 9 soil-moisture-DA files, 5 routing hand-off files, 9 physics modules (option branches) |
+| T ported and compared | 110 | 42.0% | 17,355 | 37.0% | 7 LIS driver files + 103 physics modules |
+| P ported, not compared | 20 | 7.6% | 4,055 | 8.6% | 2 restart files, 9 soil-moisture-DA files, 5 routing hand-off files, 4 physics modules (option branches) |
 | N not ported | 70 | 26.7% | 9,395 | 20.0% | 55 other DA files (snow, snow depth, LAI, TWS, USAFSI), parameter estimation (4), irrigation hand-off (1), WRF/sub-LSM coupling (5), snow DA update (1), 4 groundwater-MMF physics modules |
 | D no counterpart needed | 62 | 23.7% | 16,142 | 34.4% | types, init, diagnostics, date utilities, NCAR LIS glue (19) and HRLDAS-only drivers (19) |
 
-Excluding D (code that has a function to port): of 200 files, **52.5% T, 12.5% P, 35.0% N**; of 30,805 lines, **55.0% T, 14.5% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
+Excluding D (code that has a function to port): of 200 files, **55.0% T, 10.0% P, 35.0% N**; of 30,805 lines, **56.3% T, 13.2% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
 
 ### 2a. LIS driver directory `lis/surfacemodels/land/noahmp.5.0/` (95 files, 18,306 lines)
 
@@ -55,13 +55,13 @@ Excluding D (code that has a function to port): of 200 files, **52.5% T, 12.5% P
 
 | Part | Files | Lines | Status |
 |---|---|---|---|
-| `src/`, process modules (126 minus 15 D) | 111 | 14,511 | 98 T (88.3%), 9 P (8.1%), 4 N (3.6%) by files; T 87.4%, P 5.9%, N 6.7% by lines |
+| `src/`, process modules (126 minus 15 D) | 111 | 14,511 | 103 T (92.8%), 4 P (3.6%), 4 N (3.6%) by files; T 90.3%, P 3.0%, N 6.7% by lines |
 | `src/` types, init, balance-check diagnostics | 15 | 2,533 | D |
 | `drivers/lis/` (type transfer, table reader) | 19 | 5,713 | D (replaced by `mp_tables.py`, `params_mp50.py`) |
 | `drivers/hrldas/` (the offline HRLDAS driver, not used by LIS) | 19 | 5,806 | D |
 | `utility/` | 3 | 78 | D |
 
-The 9 P modules: Koren99 supercooled water, the five TopModel modules (`GroundWaterTopModel`, `RunoffSubSurfaceEquiWaterTable`, `RunoffSubSurfaceGroundWater`, `RunoffSurfaceTopModelEqui`, `RunoffSurfaceTopModelGrd`), Green-Ampt and Smith-Parlange infiltration for dynamic VIC (2), sprinkler irrigation (1). **Moved P to T on 2026-12-15 (owner's decision), on replay evidence:** Chen97 resistance (2 modules), Jarvis stomata, CLASS snow albedo, BATS runoff, micro irrigation. The replay of the Fortran's recorded calls agrees (relative p99 1e-5 to 3e-4) and the same calls replayed with the wrong option fail by 33x to 349,000x the test limits (`docs/reports/OPTION_REPLAY_MATRIX_20261215.md`); this is open-loop single-step evidence on one-day SGP and CONUS records, not reviewed by a Noah-MP scientist. The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
+The 4 P modules: Koren99 supercooled water, Green-Ampt and Smith-Parlange infiltration for dynamic VIC (2), sprinkler irrigation. **Moved P to T on 2026-12-15 (owner's decision), on replay evidence:** Chen97 resistance (2 modules), Jarvis stomata, CLASS snow albedo, BATS runoff, micro irrigation, and the five TopModel modules (groundwater, subsurface runoff 1 and 2, surface runoff 1 and 2). For each, the replay of the Fortran's recorded calls agrees and the same calls replayed with the wrong option fail by large factors (`docs/reports/OPTION_REPLAY_MATRIX_20261215.md`); open-loop single-step evidence on one-day SGP and CONUS records, not reviewed by a Noah-MP scientist. The four that remain P were replayed with the wrong option and **did not fail**: the recorded data do not exercise them (no frozen supercooled-water case, no infiltration-limited rain, no irrigation triggered). The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
 
 ## 3. The map is many-to-many
 
@@ -167,7 +167,7 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | GroundThermalPropertyGlacierMod | 84 | T | noahmp50_glacier_jax.py |
 | GroundThermalPropertyMod | 111 | T | thermoprop |
 | GroundWaterMmfMod | 691 | N |  |
-| GroundWaterTopModelMod | 216 | P | groundwater |
+| GroundWaterTopModelMod | 216 | T | groundwater |
 | HumiditySaturationMod | 63 | T | calhum |
 | IrrigationFloodMod | 70 | T | irrigation_flood |
 | IrrigationInfilPhilipMod | 86 | T | philip_infil |
@@ -194,15 +194,15 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | ResistanceGroundEvaporationMod | 101 | T | bare_flux/vege_flux (rsf=1) |
 | ResistanceLeafToGroundMod | 106 | T | ragrb |
 | RunoffSubSurfaceDrainageMod | 39 | T | groundwater (run=3) |
-| RunoffSubSurfaceEquiWaterTableMod | 52 | P | groundwater (run=2) |
-| RunoffSubSurfaceGroundWaterMod | 43 | P | groundwater (run=1) |
+| RunoffSubSurfaceEquiWaterTableMod | 52 | T | groundwater (run=2) |
+| RunoffSubSurfaceGroundWaterMod | 43 | T | groundwater (run=1) |
 | RunoffSubSurfaceShallowMmfMod | 52 | N |  |
 | RunoffSurfaceBatsMod | 68 | T | infil (run=4) |
 | RunoffSurfaceDynamicVicMod | 300 | T | runoff_dvic (run=8) |
 | RunoffSurfaceExcessDynamicVicMod | 88 | T | runoff_dvic |
 | RunoffSurfaceFreeDrainMod | 132 | T | infil (run=3) |
-| RunoffSurfaceTopModelEquiMod | 54 | P | infil (run=2) |
-| RunoffSurfaceTopModelGrdMod | 57 | P | infil (run=1) |
+| RunoffSurfaceTopModelEquiMod | 54 | T | infil (run=2) |
+| RunoffSurfaceTopModelGrdMod | 57 | T | infil (run=1) |
 | RunoffSurfaceTopModelMmfMod | 54 | N |  |
 | RunoffSurfaceVicMod | 100 | T | runoff_vic (run=6) |
 | RunoffSurfaceXinAnJiangMod | 110 | T | runoff_xaj (run=7) |
@@ -258,12 +258,12 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | WaterVarType | 244 | D | types / initialisation |
 
 ```
-modules (files) in src/: 126: T 98, P 9, N 4, D 15, ? 0
-  of the 111 process modules (excluding D): T 98 = 88.3%, P 9 = 8.1%, N 4 = 3.6%
+modules (files) in src/: 126: T 103, P 4, N 4, D 15, ? 0
+  of the 111 process modules (excluding D): T 103 = 92.8%, P 4 = 3.6%, N 4 = 3.6%
 
 src/ total 17044 lines; excluding data-structure/initialisation/diagnostic code (D) 14511 lines
-  T:  12678 lines =  74.4% of src/,  87.4% of process code
-  P:    860 lines =   5.0% of src/,   5.9% of process code
+  T:  13100 lines =  76.9% of src/,  90.3% of process code
+  P:    438 lines =   2.6% of src/,   3.0% of process code
   N:    973 lines =   5.7% of src/,   6.7% of process code
   D:   2533 lines =  14.9% of src/
   ?:      0 lines =   0.0% of src/,   0.0% of process code

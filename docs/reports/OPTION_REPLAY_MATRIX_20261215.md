@@ -124,12 +124,16 @@ the fields whose p99 error then exceeds the regression-test limits (`tests/test_
 | `alb` 2 (CLASS) -> 1 (BATS), CONUS snow | fails: FSA 67x |
 | `run` 4 (BATS) -> 3 (free drain) | fails: RUNSB 349,000x, SMC 35x, RUNSF 21x |
 | `irrm` 2 (micro) -> 1 (sprinkler) | fails: SMC 3,248x |
+| `run` 1 (TopModel-GRD) -> 2 or 3 | fails: WT and WA p99 0.57 m (exact before), SMH2O 4e-4 |
+| `run` 2 (TopModel-equilibrium) -> 3 | fails: ZWT p99 0.26 m (exact before), SMH2O 7e-5 |
+| `irrm` 1 (sprinkler) -> 2 or 0 | **does not fail**: identical errors; no irrigation was triggered in the recorded day |
+| `infdv` 3 (Smith-Parlange) -> 1 or 2 | **does not fail**: identical errors (`run` 8, rain day) |
 | `frz` 2 (Koren99) -> 1 (Niu06) | **does not fail**: the data cannot tell the two apart |
 | `infdv` 2 (Green-Ampt) -> 1 (Philip), `run` 8, rain day | **does not fail**: the data cannot tell the two apart |
 
 So for Chen97, Jarvis, CLASS albedo, BATS runoff and micro irrigation the replay is evidence about the module itself. For Koren99 and for Green-Ampt (and, by the same rain-day data, Smith-Parlange, not
 tested separately) it is **not**: the Fortran output on these records is equally close to the default option's result. A test that separates them needs records where supercooled water or infiltration-limited
-rain matters (a cold, partly frozen soil; a heavy rain on dry soil). I did not look for such records. `TopModel` runoff 1 and 2 (`run` 1, 2) and sprinkler irrigation were not mutation-tested.
+rain matters (a cold, partly frozen soil; a heavy rain on dry soil). I did not look for such records. The wrong-option runs for TopModel runoff, sprinkler and Smith-Parlange were done afterwards (`tools/replay/replay_mutate.py`, 2026-12-15): TopModel is told apart, sprinkler and Smith-Parlange are not (rows above).
 
 The eleven cases are now in the test suite (`tests/data/noahmp50_{sfc2,crs2,frz2,alb2,run1,run2,run4,run8ga,run8sp,irrm2,irrt2m1}`, `test_noahmp50_p_options`); the comment above the test records the same limitation.
 

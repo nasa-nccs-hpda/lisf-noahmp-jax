@@ -3,6 +3,7 @@
 usage: python era5_forcing_check.py <run dir with jaxdump_mp.* and lis.config> [max_steps]
 For every distinct time in the dump the port's ERA5.at() is evaluated on the tiles of the dump (xlat, xlon of the call) and compared with
 T_PHY (Tair), SWDOWN, GLW, U_PHY (Wind_E), V_PHY (Wind_N), P8W (PSurf), QV_CURR (Qair = qv/(1+qv)) and RAINBL/dt (Rainf).
+QV=q/(1-q) compares the mixing ratio the driver hands Noah-MP (QV_CURR) with the one built from the port's specific humidity.
 Reports, per variable, the number of values and how many are bit-identical, the maximum absolute and relative difference."""
 import sys, os, datetime as dt
 import numpy as np
@@ -25,7 +26,7 @@ F = era5.ERA5(c.p("ERA5 forcing directory"), c.p("ERA5 forcing tile to grid mapp
               interp=c.s("Spatial interpolation method (met forcing)"))
 dtm = float(pre["dtbl"][0])
 print(f"{n} calls, {ntile} tiles, {n // ntile} steps, model step {dtm:.0f} s; first record {t[0].tolist()}")
-res = {k: [0, 0, 0.0, 0.0] for k in ("Tair", "SWdown", "LWdown", "Wind_E", "Wind_N", "PSurf", "Qair", "Rainf")}
+res = {k: [0, 0, 0.0, 0.0] for k in ("Tair", "SWdown", "LWdown", "Wind_E", "Wind_N", "PSurf", "Qair", "QV=q/(1-q)", "Rainf")}
 shift = float(os.environ.get("ERA5_SHIFT_S", "0"))                           # seconds added to the dump time to get LIS time
 for s in range(min(n // ntile, maxsteps)):
     sl = slice(s * ntile, (s + 1) * ntile)
@@ -35,7 +36,7 @@ for s in range(min(n // ntile, maxsteps)):
     qv = pre["QV_CURR"][sl, 0]
     comp = {"Tair": (o["Tair"], pre["T_PHY"][sl, 0]), "SWdown": (o["SWdown"], pre["SWDOWN"][sl]), "LWdown": (o["LWdown"], pre["GLW"][sl]),
             "Wind_E": (o["Wind_E"], pre["U_PHY"][sl, 0]), "Wind_N": (o["Wind_N"], pre["V_PHY"][sl, 0]), "PSurf": (o["PSurf"], pre["P8W"][sl, 0]),
-            "Qair": (o["Qair"], qv / (f32(1) + qv)), "Rainf": (o["Rainf"], pre["RAINBL"][sl] / pre["dtbl"][sl])}
+            "Qair": (o["Qair"], qv / (f32(1) + qv)), "QV=q/(1-q)": (o["Qair"] / (f32(1) - o["Qair"]), qv), "Rainf": (o["Rainf"], pre["RAINBL"][sl] / pre["dtbl"][sl])}
     for k, (a, b) in comp.items():
         r = res[k]; a = np.asarray(a, f32); b = np.asarray(b, f32)
         r[0] += a.size; r[1] += int((a == b).sum())

@@ -13,22 +13,52 @@ f32 = np.float32
 PI = f32(3.141592)
 
 
+def _sin32(x):
+    """sin of a single-precision value, correctly rounded to single precision (as the C library's sinf gives it; numpy's own float32 sin differs
+    from it by up to a few ulp, which made about 9% of the shortwave values differ from LIS in the last bits)."""
+    return np.sin(np.asarray(x, f32).astype(np.float64)).astype(f32)
+
+
+def _cos32(x):
+    return np.cos(np.asarray(x, f32).astype(np.float64)).astype(f32)
+
+
+_LAT_TRIG = {}
+
+
+def _lat_trig(lat):
+    """sin and cos of the latitude in radians (single precision), once per set of tiles."""
+    key = (lat.shape, hash(lat.tobytes()))
+    if key not in _LAT_TRIG:
+        if len(_LAT_TRIG) > 8:
+            _LAT_TRIG.pop(next(iter(_LAT_TRIG)))
+        llat = lat * PI / f32(180.0)
+        _LAT_TRIG[key] = (_sin32(llat), _cos32(llat))
+    return _LAT_TRIG[key]
+
+
 def _coszenith(lon, lat, lhour, zone, julian):
+    """Cosine of the zenith angle as LIS computes it, in single precision. The declination and the equation of time depend on the day only: they are
+    evaluated once per distinct day and spread to the tiles, with the same operations as an element-wise evaluation."""
     julian = np.asarray(julian)
-    gamma = f32(2) * PI * (julian - 1).astype(f32) / f32(365.0)
-    dec = (f32(0.006918) - f32(0.399912) * np.cos(gamma) + f32(0.070257) * np.sin(gamma)
-           - f32(0.006758) * np.cos(f32(2) * gamma) + f32(0.000907) * np.sin(f32(2) * gamma)
-           - f32(0.002697) * np.cos(f32(3) * gamma) + f32(0.00148) * np.sin(f32(3) * gamma))
-    et = (f32(0.000075) + f32(0.001868) * np.cos(gamma) - f32(0.032077) * np.sin(gamma)
-          - f32(0.014615) * np.cos(f32(2) * gamma) - f32(0.04089) * np.sin(f32(2) * gamma)) * f32(229.18)
+    uj, inv = np.unique(julian, return_inverse=True)
+    gamma = f32(2) * PI * (uj - 1).astype(f32) / f32(365.0)
+    dec = (f32(0.006918) - f32(0.399912) * _cos32(gamma) + f32(0.070257) * _sin32(gamma)
+           - f32(0.006758) * _cos32(f32(2) * gamma) + f32(0.000907) * _sin32(f32(2) * gamma)
+           - f32(0.002697) * _cos32(f32(3) * gamma) + f32(0.00148) * _sin32(f32(3) * gamma))
+    et = (f32(0.000075) + f32(0.001868) * _cos32(gamma) - f32(0.032077) * _sin32(gamma)
+          - f32(0.014615) * _cos32(f32(2) * gamma) - f32(0.04089) * _sin32(f32(2) * gamma)) * f32(229.18)
+    sdec, cdec = _sin32(dec), _cos32(dec)
+    inv = inv.reshape(julian.shape)
+    dec, et, sdec, cdec = dec[inv], et[inv], sdec[inv], cdec[inv]
     ls = ((zone - 1) * 15 - 180).astype(f32)
     lcorr = f32(4.0) * (ls - lon) * f32(-1.0)
     latime = lhour + lcorr / f32(60.0) + et / f32(60.0)
     latime = np.where(latime < 0, latime + f32(24), latime)
     latime = np.where(latime > 24, latime - f32(24), latime)
     omega = (latime - f32(12.0)) * f32(-15.0) * PI / f32(180.0)
-    llat = lat * PI / f32(180.0)
-    cz = np.sin(dec) * np.sin(llat) + np.cos(dec) * np.cos(llat) * np.cos(omega)
+    slat, clat = _lat_trig(np.asarray(lat, f32))
+    cz = sdec * slat + cdec * clat * _cos32(omega)
     return np.minimum(np.maximum(f32(0.0), cz), f32(1.0))
 
 

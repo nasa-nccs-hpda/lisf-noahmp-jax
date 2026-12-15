@@ -115,3 +115,28 @@ def test_shared_memory_writer_from_several_threads(tmp_path, monkeypatch):
     for k in range(24):
         with nc.Dataset(tmp_path / f"t{k}.nc") as d:
             assert np.array(d["V3_inst"][:]).shape == (nr, ncol)
+
+
+def test_coszenith_equals_elementwise_double_precision_trig():
+    """The day-wise evaluation of the zenith angle equals an element-wise one that rounds double-precision trig to single precision."""
+    rng = np.random.default_rng(9)
+    n = 4000
+    lat = rng.uniform(-60, 70, n).astype(f32); lon = rng.uniform(-180, 180, n).astype(f32)
+    zone = fo._zone_of(lon)
+    lhour = rng.uniform(0, 23.9, n).astype(f32); jul = np.where(rng.random(n) < 0.5, 100, 99)
+    sin_ = lambda x: np.sin(np.asarray(x, f32).astype(np.float64)).astype(f32)
+    cos_ = lambda x: np.cos(np.asarray(x, f32).astype(np.float64)).astype(f32)
+    PI = fo.PI
+    gamma = f32(2) * PI * (jul - 1).astype(f32) / f32(365.0)
+    dec = (f32(0.006918) - f32(0.399912) * cos_(gamma) + f32(0.070257) * sin_(gamma) - f32(0.006758) * cos_(f32(2) * gamma)
+           + f32(0.000907) * sin_(f32(2) * gamma) - f32(0.002697) * cos_(f32(3) * gamma) + f32(0.00148) * sin_(f32(3) * gamma))
+    et = (f32(0.000075) + f32(0.001868) * cos_(gamma) - f32(0.032077) * sin_(gamma) - f32(0.014615) * cos_(f32(2) * gamma)
+          - f32(0.04089) * sin_(f32(2) * gamma)) * f32(229.18)
+    ls = ((zone - 1) * 15 - 180).astype(f32)
+    latime = lhour + f32(4.0) * (ls - lon) * f32(-1.0) / f32(60.0) + et / f32(60.0)
+    latime = np.where(latime < 0, latime + f32(24), latime); latime = np.where(latime > 24, latime - f32(24), latime)
+    omega = (latime - f32(12.0)) * f32(-15.0) * PI / f32(180.0)
+    llat = lat * PI / f32(180.0)
+    ref = np.minimum(np.maximum(f32(0.0), sin_(dec) * sin_(llat) + cos_(dec) * cos_(llat) * cos_(omega)), f32(1.0))
+    got = fo._coszenith(lon, lat, lhour, zone, jul)
+    assert ref.tobytes() == got.tobytes()

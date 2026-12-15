@@ -166,6 +166,8 @@ class NLDAS2:
             self.aj = np.floor((alat.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
             self.ai = np.floor((alon.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.cache = {}
+        import threading
+        self._lock = threading.RLock()                       # at() may run in several threads (run_mp prefetch)
         self._ex = None
         self.nproc = int(os.environ.get("LISJAX_FORCING_PROCS", min(8, len(os.sched_getaffinity(0)))))
 
@@ -176,6 +178,10 @@ class NLDAS2:
     def hourly(self, t):
         """Hourly file values at the tiles. A cache miss reads the next LOOKAHEAD hours in parallel (worker processes: netCDF-C is
         not thread-safe), so the sequential time loop mostly hits the cache. Values are identical to a serial read."""
+        with self._lock:
+            return self._hourly(t)
+
+    def _hourly(self, t):
         if t not in self.cache:
             want = [t + dt.timedelta(hours=k) for k in range(self.LOOKAHEAD) if t + dt.timedelta(hours=k) not in self.cache]
             pool = self._pool()

@@ -370,8 +370,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     tm_["setup"] += time.time() - t
     nstep = int((end - start).total_seconds() // S.dt)
     K = out_interval_h * 3600 // S.dt
-    for c0 in range(0, nstep, K):
-        t = time.time()
+    def build_forcing(c0):
         times = [start + dt.timedelta(seconds=S.dt * (s + 1)) for s in range(c0, min(c0 + K, nstep))]
         raws, tms = [], []
         for now in times:
@@ -397,23 +396,61 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
                         "yearlen": f32(yl), "hour": f32(now.hour), "gprev": f32(pm), "gpost": f32(qm), "gfac": f32(fac)})
         rawK = {k: np.stack([r[k] for r in raws]).astype(f32) for k in raws[0]}
         tmK = {k: np.array([r[k] for r in tms], f32) for k in tms[0]}
-        tm_["forcing_host"] += time.time() - t
-        t = time.time()
-        st, accs, ys = chunk(par, stat, st, {k: jnp.asarray(v) for k, v in rawK.items()},
-                             {k: jnp.asarray(v) for k, v in tmK.items()})
-        jax.block_until_ready(accs)
-        tm_["device"] += time.time() - t; tm_["chunk_device_s"].append(time.time() - t)
-        t = time.time()
-        sm_, cnt_, last_, mn_, mx_ = ({k: np.asarray(v) for k, v in d.items()} for d in accs)
-        special = {"RHMin": np.asarray(st["RHMIN"]) * f32(100.0)}
+        return times, rawK, tmK
+
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    # Forcing of the next chunks is built in background threads while the device and the writers work (numpy releases the GIL in its loops).
+    # The stateful perturbation scheme must run in order, so it keeps the serial path.
+    NT = int(os.environ.get("LISJAX_FORCING_THREADS", "4")) if FP is None else 0
+    fex = ThreadPoolExecutor(NT) if NT > 1 else None
+    starts = list(range(0, nstep, K))
+    futs = {}
+
+    def get_forcing(i):
+        if fex is None:
+            return build_forcing(starts[i])
+        for j in range(i, min(i + NT + 1, len(starts))):
+            if j not in futs:
+                futs[j] = fex.submit(build_forcing, starts[j])
+        return futs.pop(i).result()
+
+    def finish_out(accs, rhmin, now):
+        """Device -> host copy of one chunk's windows (one batched transfer), then the history file of that interval."""
+        nonlocal sm_, cnt_, last_, mn_, mx_
+        sm_, cnt_, last_, mn_, mx_ = jax.device_get(accs)
+        special = {"RHMin": np.asarray(rhmin) * f32(100.0)}
         if nens > 1:
             em = lambda d: {k: ens_mean(v, nens) for k, v in d.items()}
             sm_, cnt_, last_, mn_, mx_ = em(sm_), em(cnt_), em(last_), em(mn_), em(mx_)
             special = em(special)
-        now = times[-1]
         d = f"{out_dir}/SURFACEMODEL/{now:%Y%m}"; os.makedirs(d, exist_ok=True)
         fields = otab.assemble(out_table, sm_, cnt_, last_, mn_, mx_, static_out, special)
         W.submit(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
+
+    sm_ = cnt_ = last_ = mn_ = mx_ = None
+    sync = HY is not None or DA is not None          # routing and assimilation need this chunk's results before the next one
+    pending = None
+    for ci, c0 in enumerate(starts):
+        t = time.time()
+        times, rawK, tmK = get_forcing(ci)
+        tm_["forcing_host"] += time.time() - t
+        t = time.time()
+        st, accs, ys = chunk(par, stat, st, {k: jnp.asarray(v) for k, v in rawK.items()},
+                             {k: jnp.asarray(v) for k, v in tmK.items()})
+        now = times[-1]
+        if sync:
+            jax.block_until_ready(accs)
+            tm_["device"] += time.time() - t; tm_["chunk_device_s"].append(time.time() - t)
+            t = time.time()
+            finish_out(accs, st["RHMIN"], now)
+        else:
+            tm_["chunk_device_s"].append(time.time() - t)        # dispatch only: the chunk runs while the previous one is written
+            tm_["device"] += time.time() - t
+            t = time.time()
+            if pending is not None:
+                finish_out(*pending)
+            pending = (accs, st["RHMIN"], now)
         if HY is not None:
             t_r = time.time()
             rsf, rsb = np.asarray(ys[0]), np.asarray(ys[1])                     # (K, ntile) mm/s
@@ -453,6 +490,10 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         if progress:
             print(f"[{now}] wrote history  ({time.time()-t_all:.1f}s elapsed)", flush=True)
     t = time.time()
+    if pending is not None:
+        finish_out(*pending)
+    if fex is not None:
+        fex.shutdown()
     W.close()
     tm_["output"] += time.time() - t
     if restart_out:

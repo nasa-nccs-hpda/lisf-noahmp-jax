@@ -1,5 +1,5 @@
 """Background history writer: netCDF output of one interval runs in a spawned worker process while the main process prepares and
-runs the next interval. netCDF-C is not thread-safe, so a process (not a thread) is used. One worker keeps the files in order.
+runs the next interval. netCDF-C is not thread-safe, so a process (not a thread) is used. Several workers (LISJAX_WRITE_PROCS, default min(4, cpus/4)) write different files at once; each file is complete and independent.
 LISJAX_FORCING_PROCS=1 (the same switch as the parallel forcing reader; set it in scripts without a __main__ guard) writes
 synchronously instead."""
 import os
@@ -13,7 +13,8 @@ class AsyncWriter:
         if n > 1:
             import multiprocessing as mp
             from concurrent.futures import ProcessPoolExecutor
-            self.ex = ProcessPoolExecutor(1, mp_context=mp.get_context("spawn"))
+            nw = int(os.environ.get("LISJAX_WRITE_PROCS", max(1, min(4, n // 4))))     # files are independent; each is written by one process
+            self.ex = ProcessPoolExecutor(nw, mp_context=mp.get_context("spawn"))
 
     def submit(self, fn, *args):
         """fn must be a module-level function and args picklable."""

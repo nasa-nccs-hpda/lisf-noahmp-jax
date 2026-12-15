@@ -58,7 +58,7 @@ def sel_write(lst, idx, val, cond=True):
 
 
 # ----------------------------------------------------------------------------------------------
-def esat(t):
+def VaporPressureSaturation(t):
     a = (6.107799961, 4.436518521e-01, 1.428945805e-02, 2.650648471e-04, 3.031240396e-06, 2.034080948e-08, 6.136820929e-11)
     b = (6.109177956, 5.034698970e-01, 1.886013408e-02, 4.176223716e-04, 5.824720280e-06, 4.838803174e-08, 1.838826904e-10)
     c = (4.438099984e-01, 2.857002636e-02, 7.938054040e-04, 1.215215065e-05, 1.036561403e-07, 3.532421810e-10, -7.090244804e-13)
@@ -73,7 +73,7 @@ def tdc(t):
     return jnp.fmin(50., jnp.fmax(-50., t - TFRZ))
 
 
-def calhum(sfctmp, sfcprs):
+def HumiditySaturation(sfctmp, sfcprs):
     a2, a3, a4, elwv, e0, rv, eps = 17.67, 273.15, 29.65, 2.501e6, 0.611, 461.0, 0.622
     a23m4 = a2 * (a3 - a4)
     es = e0 * jnp.exp(elwv / rv * (1. / a3 - 1. / sfctmp))
@@ -97,7 +97,7 @@ def fpice_wetbulb(sfctmp, sfcprs, eair):
     return W(sfctmp >= TFRZ + 8., 0., 1.0 / (1.0 + 6.99e-5 * jnp.exp(2.0 * (tw + 3.97))))
 
 
-def atm(P, o, sfcprs, sfctmp, q2, prcpconv, prcpnonc, prcpshcv, prcpsnow, prcpgrpl, prcphail, soldn, cosz):
+def AtmosForcing(P, o, sfcprs, sfctmp, q2, prcpconv, prcpnonc, prcpshcv, prcpsnow, prcpgrpl, prcphail, soldn, cosz):
     pair = sfcprs
     thair = sfctmp * jnp.power(sfcprs / pair, RAIR / CPAIR)
     qair = q2
@@ -141,7 +141,7 @@ def atm(P, o, sfcprs, sfctmp, q2, prcpconv, prcpnonc, prcpshcv, prcpsnow, prcpgr
                 qprecc=qprecc, qprecl=qprecl, fp=fp, fpice=fpice, bdfall=bdfall, rain=rain, snow=snow, prcp=prcp)
 
 
-def phenology(P, o, vegtyp, snowh, tv, lat, yearlen, julian, lai, sai, pgs=None):
+def PhenologyMain(P, o, vegtyp, snowh, tv, lat, yearlen, julian, lai, sai, pgs=None):
     """PhenologyMain. Crop tiles (crop model on and CropType > 0, P["CROPTYPE"]) keep the LAI/SAI state and have no minimum-area cleaning; their
     growing season follows the crop growth stage. returns lai, sai, elai, esai, igs"""
     crop = (P["CROPTYPE"] > 0.5) if (o.get("crop", 0) > 0) else jnp.bool_(False)
@@ -187,7 +187,7 @@ def phenology(P, o, vegtyp, snowh, tv, lat, yearlen, julian, lai, sai, pgs=None)
     return lai, sai, elai, esai, igs
 
 
-def precip_heat(P, vegtyp, dt, uu, vv, elai, esai, fveg, bdfall, rain, snow, fp, canliq, canice, tv, sfctmp, tg):
+def PrecipitationHeatAdvect(P, vegtyp, dt, uu, vv, elai, esai, fveg, bdfall, rain, snow, fp, canliq, canice, tv, sfctmp, tg):
     maxliq = fveg * P["CH2OP"] * (elai + esai)         # 4.1/5.0: canopy capacities are scaled by the vegetation fraction
     vai = elai + esai
     has = vai > 0.
@@ -340,7 +340,7 @@ thermoprop = GroundThermalProperty      # the name before the split into the For
 
 
 # ----------------------------------------------------------------------------------------------
-def twostream(P, o, ib, ic, cosz, vai, fwet, t, albgrd, albgri, rho, tau, fveg):
+def CanopyRadiationTwoStream(P, o, ib, ic, cosz, vai, fwet, t, albgrd, albgri, rho, tau, fveg):
     """returns fab, fre, ftd, fti, frev, freg, gdir, bgap, wgap for waveband ib (0/1), ic 0 (direct) or 1 (diffuse)"""
     PAI = 3.14159265
     bgap = f32(0.)
@@ -518,10 +518,10 @@ def SurfaceAlbedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, 
     bgap = f32(0.); wgap = f32(0.)
     gdir = f32(0.)
     for ib in range(2):
-        fa, fr, ftd, fti, frv, frg, gdir, bg, wg = twostream(P, o, ib, 0, cosz, vai, fwet, tv, albgrd, albgri, rho, tau, fveg)
+        fa, fr, ftd, fti, frv, frg, gdir, bg, wg = CanopyRadiationTwoStream(P, o, ib, 0, cosz, vai, fwet, tv, albgrd, albgri, rho, tau, fveg)
         fabd[ib], albd[ib], ftdd[ib], ftid[ib], frevd[ib], fregd[ib] = fa, fr, ftd, fti, frv, frg
         bgap, wgap = bg, wg
-        fa, fr, ftd, fti, frv, frg, gdir, bg, wg = twostream(P, o, ib, 1, cosz, vai, fwet, tv, albgrd, albgri, rho, tau, fveg)
+        fa, fr, ftd, fti, frv, frg, gdir, bg, wg = CanopyRadiationTwoStream(P, o, ib, 1, cosz, vai, fwet, tv, albgrd, albgri, rho, tau, fveg)
         fabi[ib], albi[ib], ftii[ib], frevi[ib], fregi[ib] = fa, fr, fti, frv, frg
         bgap, wgap = bg, wg
     ext = gdir / cosz * jnp.sqrt(1. - rho[0] - tau[0])
@@ -542,7 +542,7 @@ def SurfaceAlbedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, 
 albedo = SurfaceAlbedo      # the name before the split into the Fortran modules
 
 
-def radiation(P, o, dt, cosz, tg, tv, fsno, qsnow, fwet, elai, esai, smc1, solad, solai, fveg, albold, tauss,
+def SurfaceRadiation(P, o, dt, cosz, tg, tv, fsno, qsnow, fwet, elai, esai, smc1, solad, solai, fveg, albold, tauss,
               sneqvo, sneqv):
     A = albedo(P, o, dt, cosz, elai, esai, tg, tv, fsno, fwet, smc1, sneqvo, sneqv, qsnow, fveg, albold, tauss)
     fsun = A["fsun"]
@@ -694,7 +694,7 @@ def sfcdif1(it, sfctmp, rhoair, h, qair, zlvl, zpd, z0m, z0h, ur, moz, mozsgn, f
     return moz, mozsgn, fm, fh, fm2, fh2, cm, ch, fv, ch2
 
 
-def ragrb(P, it, vai, rhoair, hg, tah, zpd, z0mg, z0hg, hcan, uc, z0h, fv, cwp, fhg_prev):
+def ResistanceLeafToGround(P, it, vai, rhoair, hg, tah, zpd, z0mg, z0hg, hcan, uc, z0h, fv, cwp, fhg_prev):
     first = it == 1
     tmp1 = VKC * (GRAV / tah) * hg / (rhoair * CPAIR)
     tmp1 = W(jnp.abs(tmp1) <= MPE, MPE, tmp1)
@@ -746,11 +746,11 @@ def frh2o_mp(P, k, tkelv, smc, sh2o):
     return W(tkelv > (TFRZ - 1.0e-3), smc, free)
 
 
-def canres(P, par, sfctmp, rcsoil, eah, sfcprs):
+def ResistanceCanopyStomataJarvis(P, par, sfctmp, rcsoil, eah, sfcprs):
     """Noah-MP CANRES (Jarvis, OPT_CRS = 2): canopy resistance per unit LAI; PSN is not computed (-999.99)."""
     q2 = 0.622 * eah / (sfcprs - 0.378 * eah)
     q2 = q2 / (1.0 - q2)                               # specific humidity -> mixing ratio
-    q2sat, _ = calhum(sfctmp, sfcprs)
+    q2sat, _ = HumiditySaturation(sfctmp, sfcprs)
     ff = 2.0 * par / P["RGL"]
     rcs = (ff + P["RSMIN"] / P["RSMAX"]) / (1.0 + ff)
     rcs = jnp.fmax(rcs, 0.0001)
@@ -762,7 +762,7 @@ def canres(P, par, sfctmp, rcsoil, eah, sfcprs):
     return rc, f32(-999.99) + 0. * rc
 
 
-def stomata(P, apar, foln, tv, ei, ea, sfctmp, sfcprs, o2, co2, igs, btran, rb):
+def ResistanceCanopyStomataBallBerry(P, apar, foln, tv, ei, ea, sfctmp, sfcprs, o2, co2, igs, btran, rb):
     niter = 3
     cf = sfcprs / (8.314 * sfctmp) * 1.e06
     rs0 = 1. / P["BP"] * cf
@@ -805,7 +805,7 @@ def stomata(P, apar, foln, tv, ei, ea, sfctmp, sfcprs, o2, co2, igs, btran, rb):
 # ----------------------------------------------------------------------------------------------
 def _esat_pair(t):
     tc = tdc(t)
-    esw, esi, desw, desi = esat(tc)
+    esw, esi, desw, desi = VaporPressureSaturation(tc)
     liq = tc > 0.
     return W(liq, esw, esi), W(liq, desw, desi)
 
@@ -856,19 +856,19 @@ def vege_flux(P, o, c, pet=False):
         ramc = jnp.fmax(1., 1. / (cm * ur))
         rahc = jnp.fmax(1., 1. / (ch * ur))
         rawc = rahc
-        ramg, rahg, rb, fhg = ragrb(P, it, vaie, rhoair, s["hg"], s["tah"], zpd, z0mg, z0mg, hcan, uc, z0m, fv,
+        ramg, rahg, rb, fhg = ResistanceLeafToGround(P, it, vaie, rhoair, s["hg"], s["tah"], zpd, z0mg, z0mg, hcan, uc, z0m, fv,
                                     g("cwp"), s["fhg"])
         rawg = rahg
         estv, destv = _esat_pair(s["tv"])
         if o["crs"] == 2:
             fvmin = jnp.fmax(fveg, 1.0e-6)                       # 5.0: absorbed PAR per unit vegetated area
-            rs_su, ps_su = canres(P, g("parsun") / fvmin, s["tv"], g("btran"), s["eah"], g("sfcprs"))
-            rs_sh, ps_sh = canres(P, g("parsha") / fvmin, s["tv"], g("btran"), s["eah"], g("sfcprs"))
+            rs_su, ps_su = ResistanceCanopyStomataJarvis(P, g("parsun") / fvmin, s["tv"], g("btran"), s["eah"], g("sfcprs"))
+            rs_sh, ps_sh = ResistanceCanopyStomataJarvis(P, g("parsha") / fvmin, s["tv"], g("btran"), s["eah"], g("sfcprs"))
         else:
             fvmin = jnp.fmax(fveg, 1.0e-6)                       # 4.1: absorbed PAR per unit vegetated area
-            rs_su, ps_su = stomata(P, g("parsun") / fvmin, g("foln"), s["tv"], estv, s["eah"], sfctmp, g("sfcprs"), g("o2air"),
+            rs_su, ps_su = ResistanceCanopyStomataBallBerry(P, g("parsun") / fvmin, g("foln"), s["tv"], estv, s["eah"], sfctmp, g("sfcprs"), g("o2air"),
                                    g("co2air"), g("igs"), g("btran"), rb)
-            rs_sh, ps_sh = stomata(P, g("parsha") / fvmin, g("foln"), s["tv"], estv, s["eah"], sfctmp, g("sfcprs"), g("o2air"),
+            rs_sh, ps_sh = ResistanceCanopyStomataBallBerry(P, g("parsha") / fvmin, g("foln"), s["tv"], estv, s["eah"], sfctmp, g("sfcprs"), g("o2air"),
                                    g("co2air"), g("igs"), g("btran"), rb)
         first = it == 1
         if pet and o["crs"] == 1:
@@ -1029,7 +1029,7 @@ def bare_flux(P, o, c):
 
 
 # ----------------------------------------------------------------------------------------------
-def rosr12(a, b, c, d, pf):
+def MatrixSolverTriDiagonal(a, b, c, d, pf):
     """tridiagonal solve on 7 positions; first active position pf (traced)."""
     n = len(a)
     p = [None] * n
@@ -1102,11 +1102,11 @@ def tsnosoi(P, o, isnow, tbot, zsnso, ssoil, df, hcpct, dt, snowh, stc):
     B = [W(act[k], 1. + bi[k] * dt, 1.) for k in range(NL)]
     C = [W(act[k], ci[k] * dt, 0.) for k in range(NL)]
     D = [W(act[k], rhs[k] * dt, 0.) for k in range(NL)]
-    sol = rosr12(A, B, C, D, pf)
+    sol = MatrixSolverTriDiagonal(A, B, C, D, pf)
     return [W(act[k], stc[k] + sol[k], stc[k]) for k in range(NL)]
 
 
-def phasechange(P, o, isnow, dt, fact, dz, hcpct, stc, snice, snliq, sneqv, snowh, smc, sh2o):
+def SoilSnowWaterPhaseChange(P, o, isnow, dt, fact, dz, hcpct, stc, snice, snliq, sneqv, snowh, smc, sh2o):
     """returns stc[7], snice[3], snliq[3], sneqv, snowh, smc[4], sh2o[4], qmelt, imelt[7], ponding"""
     pf = isnow + 3
     act = [pf <= p for p in range(NL)]
@@ -1209,7 +1209,7 @@ def _dsel(cond, new, old):
     return {k: _msel(cond, new[k], old[k]) for k in old}
 
 
-def combo(dz, wliq, wice, t, dz2, wliq2, wice2, t2):
+def SnowLayerWaterCombo(dz, wliq, wice, t, dz2, wliq2, wice2, t2):
     dzc = dz + dz2
     wicec = wice + wice2
     wliqc = wliq + wliq2
@@ -1221,7 +1221,7 @@ def combo(dz, wliq, wice, t, dz2, wliq2, wice2, t2):
     return dzc, wliqc, wicec, tc
 
 
-def combine(P, sn, gla=False):
+def SnowLayerCombine(P, sn, gla=False):
     """snow layer combination. sn: dict with isnow, dz[3], ice[3], liq[3], stc[3], sice1, sh2o1, dzs1, snowh, sneqv,
     ponding1, ponding2. Returns updated copy (all selects)."""
     sn = dict(sn)
@@ -1316,10 +1316,10 @@ def combine(P, sn, gla=False):
         new_dz, new_liq, new_ice, new_stc = list(dz), list(liq), list(ice), list(stc)
         res = {}
         if p < 2:
-            cdz, cliq, cice, cst = combo(dz[p + 1], liq[p + 1], ice[p + 1], stc[p + 1], dz[p], liq[p], ice[p], stc[p])
+            cdz, cliq, cice, cst = SnowLayerWaterCombo(dz[p + 1], liq[p + 1], ice[p + 1], stc[p + 1], dz[p], liq[p], ice[p], stc[p])
             res["hi"] = (p + 1, cdz, cliq, cice, cst)
         if p >= 1:
-            cdz, cliq, cice, cst = combo(dz[p], liq[p], ice[p], stc[p], dz[p - 1], liq[p - 1], ice[p - 1], stc[p - 1])
+            cdz, cliq, cice, cst = SnowLayerWaterCombo(dz[p], liq[p], ice[p], stc[p], dz[p - 1], liq[p - 1], ice[p - 1], stc[p - 1])
             res["lo"] = (p, cdz, cliq, cice, cst)
         # apply the selected case sequentially via masks
         for case, (jp, cdz, cliq, cice, cst) in res.items():
@@ -1345,7 +1345,7 @@ def combine(P, sn, gla=False):
     return sn
 
 
-def divide(isnow, stc, snice, snliq, dz, thr2=0.20):
+def SnowLayerDivide(isnow, stc, snice, snliq, dz, thr2=0.20):
     """snow layer division. inputs: lists of 3 (p 0..2). returns isnow, stc, snice, snliq, dz"""
     # top-aligned copies: top[j] = layer p = isnow + 3 + j
     s = isnow + 3
@@ -1374,7 +1374,7 @@ def divide(isnow, stc, snice, snliq, dz, thr2=0.20):
     propor2 = 0.05 / dzt[0]
     new_swice0 = propor2 * swice[0]
     new_swliq0 = propor2 * swliq[0]
-    cdz, cliq, cice, cst = combo(dzt[1], swliq[1], swice[1], tsno[1], drr, zwliq, zwice, tsno[0])
+    cdz, cliq, cice, cst = SnowLayerWaterCombo(dzt[1], swliq[1], swice[1], tsno[1], drr, zwliq, zwice, tsno[0])
     dzt[1] = W(c2, cdz, dzt[1]); swliq[1] = W(c2, cliq, swliq[1]); swice[1] = W(c2, cice, swice[1]); tsno[1] = W(c2, cst, tsno[1])
     swice[0] = W(c2, new_swice0, swice[0]); swliq[0] = W(c2, new_swliq0, swliq[0]); dzt[0] = W(c2, 0.05, dzt[0])
     c3 = c2 & (msno <= 2) & (dzt[1] > thr2)
@@ -1398,7 +1398,7 @@ def divide(isnow, stc, snice, snliq, dz, thr2=0.20):
     propor2 = 0.2 / dzt[1]
     new_swice1 = propor2 * swice[1]
     new_swliq1 = propor2 * swliq[1]
-    cdz, cliq, cice, cst = combo(dzt[2], swliq[2], swice[2], tsno[2], drr, zwliq, zwice, tsno[1])
+    cdz, cliq, cice, cst = SnowLayerWaterCombo(dzt[2], swliq[2], swice[2], tsno[2], drr, zwliq, zwice, tsno[1])
     dzt[2] = W(c4, cdz, dzt[2]); swliq[2] = W(c4, cliq, swliq[2]); swice[2] = W(c4, cice, swice[2]); tsno[2] = W(c4, cst, tsno[2])
     swice[1] = W(c4, new_swice1, swice[1]); swliq[1] = W(c4, new_swliq1, swliq[1]); dzt[1] = W(c4, 0.2, dzt[1])
     isnow_n = W(isnow < 0, -msno, isnow)
@@ -1415,7 +1415,7 @@ def divide(isnow, stc, snice, snliq, dz, thr2=0.20):
     return isnow_n, out_stc, out_ice, out_liq, out_dz
 
 
-def compact(P, dt, isnow, stc, snice, snliq, imelt, ficeold, dz):
+def SnowpackCompaction(P, dt, isnow, stc, snice, snliq, imelt, ficeold, dz):
     C2, C3, C4, C5, DM, ETA0 = [P.get(k, d) for k, d in (("C2_SNOWCOMPACT", 21.e-3), ("C3_SNOWCOMPACT", 2.5e-6), ("C4_SNOWCOMPACT", 0.04),
                                                           ("C5_SNOWCOMPACT", 2.0), ("DM_SNOWCOMPACT", 100.0), ("ETA0_SNOWCOMPACT", 1.33e+6))]   # 5.0 table (ETA0 1.33e6)
     burden = f32(0.)
@@ -1480,7 +1480,7 @@ def canwater(P, dt, fcev, fctr, elai, esai, bdfall, frozen_canopy, canliq, canic
     return canliq, canice, tv, fwet, cmc, ecan, etran
 
 
-def snowfall(dt, qsnow, snowhin, sfctmp, isnow, snowh, dz, stc, snice, snliq, sneqv, thr=0.025):
+def SnowfallBelowCanopy(dt, qsnow, snowhin, sfctmp, isnow, snowh, dz, stc, snice, snliq, sneqv, thr=0.025):
     dz = list(dz); stc = list(stc); snice = list(snice); snliq = list(snliq)
     top0 = (isnow == 0) & (qsnow > 0.)
     snowh = W(top0, snowh + snowhin * dt, snowh)
@@ -1500,7 +1500,7 @@ def snowfall(dt, qsnow, snowhin, sfctmp, isnow, snowh, dz, stc, snice, snliq, sn
     return isnow, snowh, dz, stc, snice, snliq, sneqv
 
 
-def snowh2o(P, dt, qsnfro, qsnsub, qrain, sn):
+def SnowpackHydrology(P, dt, qsnfro, qsnsub, qrain, sn):
     """sn: dict isnow, dz[3], ice[3], liq[3], stc[3], sice1, sh2o1, dzs1, snowh, sneqv, ponding1, ponding2"""
     sn = dict(sn)
     isnow, sneqv, snowh = sn["isnow"], sn["sneqv"], sn["snowh"]
@@ -1537,7 +1537,7 @@ def snowh2o(P, dt, qsnfro, qsnsub, qrain, sn):
     wgdif = at(ice, jnp.clip(isnow + 3, 0, 2))
     sn.update(isnow=isnow, sneqv=sneqv, snowh=snowh, sice1=sice1, sh2o1=sh2o1, ice=ice, liq=liq)
     cmb = lay & (wgdif < 1.e-6)
-    sn_c = combine(P, sn)
+    sn_c = SnowLayerCombine(P, sn)
     sn = _dsel(cmb, sn_c, sn)
     isnow, ice, liq = sn["isnow"], list(sn["ice"]), list(sn["liq"])
     lay2 = isnow < 0
@@ -1571,31 +1571,31 @@ def snowh2o(P, dt, qsnfro, qsnsub, qrain, sn):
     return sn, qout / dt
 
 
-def snowwater(P, dt, zsoil, sfctmp, snowhin, qsnow, qsnfro, qsnsub, qrain, ficeold, imelt, isnow, snowh, sneqv,
+def SnowWaterMain(P, dt, zsoil, sfctmp, snowhin, qsnow, qsnfro, qsnsub, qrain, ficeold, imelt, isnow, snowh, sneqv,
               snice, snliq, sh2o1, sice1, stc, zsnso, dzsnso):
     """returns updated snow state; stc/zsnso/dzsnso lists of 7; snice/snliq lists of 3"""
     snoflow = f32(0.)
     dzsnso = list(dzsnso); stc = list(stc)
     snice = list(snice); snliq = list(snliq)
-    isnow, snowh, dzs3, stc3, snice, snliq, sneqv = snowfall(dt, qsnow, snowhin, sfctmp, isnow, snowh, dzsnso[:3], stc[:3],
+    isnow, snowh, dzs3, stc3, snice, snliq, sneqv = SnowfallBelowCanopy(dt, qsnow, snowhin, sfctmp, isnow, snowh, dzsnso[:3], stc[:3],
                                                               snice, snliq, sneqv)
     dzsnso[:3] = dzs3; stc[:3] = stc3
     lay = isnow < 0
     # compact
-    dzc = compact(P, dt, isnow, stc[:3], snice, snliq, imelt[:3], ficeold, dzsnso[:3])
+    dzc = SnowpackCompaction(P, dt, isnow, stc[:3], snice, snliq, imelt[:3], ficeold, dzsnso[:3])
     dzsnso[:3] = [W(lay, a, b) for a, b in zip(dzc, dzsnso[:3])]
     sn = dict(isnow=isnow, dz=list(dzsnso[:3]), ice=list(snice), liq=list(snliq), stc=list(stc[:3]), sice1=sice1,
               sh2o1=sh2o1, dzs1=dzsnso[3], snowh=snowh, sneqv=sneqv, ponding1=f32(0.), ponding2=f32(0.))
-    cm = combine(P, sn)
+    cm = SnowLayerCombine(P, sn)
     sn = _dsel(lay, cm, sn)
-    isn2, stc2, ice2, liq2, dz2 = divide(sn["isnow"], sn["stc"], sn["ice"], sn["liq"], sn["dz"])
+    isn2, stc2, ice2, liq2, dz2 = SnowLayerDivide(sn["isnow"], sn["stc"], sn["ice"], sn["liq"], sn["dz"])
     lay = sn["isnow"] < 0
     sn["isnow"] = W(lay, isn2, sn["isnow"])
     sn["stc"] = [W(lay, a, b) for a, b in zip(stc2, sn["stc"])]
     sn["ice"] = [W(lay, a, b) for a, b in zip(ice2, sn["ice"])]
     sn["liq"] = [W(lay, a, b) for a, b in zip(liq2, sn["liq"])]
     sn["dz"] = [W(lay, a, b) for a, b in zip(dz2, sn["dz"])]
-    sn, qsnbot = snowh2o(P, dt, qsnfro, qsnsub, qrain, sn)
+    sn, qsnbot = SnowpackHydrology(P, dt, qsnfro, qsnsub, qrain, sn)
     isnow = sn["isnow"]
     ice, liq, stc3, dz3 = sn["ice"], sn["liq"], sn["stc"], sn["dz"]
     # zero unused layers
@@ -1713,7 +1713,7 @@ def zwteq(P, zsoil, dz, sh2o):
     return zfound
 
 
-def runoff_vic(P, smc, zsoil, qin, ts):
+def RunoffSurfaceVic(P, smc, zsoil, qin, ts):
     """RunoffSurfaceVIC (surface runoff option 6). The Fortran weights the top layers by the layer-bottom depth. Returns (runoff, infiltration) in m/s."""
     top = f32(0.); topmax = f32(0.)
     for k in range(NSOIL - 2):
@@ -1732,7 +1732,7 @@ def runoff_vic(P, smc, zsoil, qin, ts):
     return r, qin - r
 
 
-def runoff_xaj(P, smc, zsoil, fimp, qin, ts):
+def RunoffSurfaceXinAnJiang(P, smc, zsoil, fimp, qin, ts):
     """RunoffSurfaceXinAnJiang (surface runoff option 7). Returns (runoff, infiltration) in m/s."""
     wt = f32(0.); wmx = f32(0.); wf = f32(0.); wfmx = f32(0.)
     for k in range(NSOIL - 2):
@@ -1927,7 +1927,7 @@ def irrigation_prepare(P, o, x, rain, fveg, lai, sh2o, cropland):
     return dict(fs=fs, fm=fm, ff=ff, amt_s=amt_s, amt_m=amt_m, amt_f=amt_f, cs=cs, cm=cm, cf=cf)
 
 
-def irrigation_sprinkler(P, dt, ir, sfctmp, uu, vv, eair, sh2o1, smc1, sice):
+def IrrigationSprinkler(P, dt, ir, sfctmp, uu, vv, eair, sh2o1, smc1, sice):
     """IrrigationSprinkler: returns the new amount, the rain added [mm/s], the latent heat [W/m2] and the evaporation [mm/s]."""
     inf = philip_infil(P, dt, sh2o1, smc1, sice)
     rate_tmp = P["SPRIR_RATE"] * (1.0 / 1000.0) * dt / 3600.0
@@ -1948,7 +1948,7 @@ def irrigation_sprinkler(P, dt, ir, sfctmp, uu, vv, eair, sh2o1, smc1, sice):
     return amt, rate * 1000.0 / dt, evap_loss * 1000.0 * HVAP / dt, evap_loss * 1000.0 / dt
 
 
-def irrigation_micro(P, dt, ir, zsoil, sh2o, smc1, sice):
+def IrrigationMicro(P, dt, ir, zsoil, sh2o, smc1, sice):
     inf = philip_infil(P, dt, sh2o[0], smc1, sice)
     rate_tmp = P["MICIR_RATE"] * (1.0 / 1000.0) * dt / 3600.0
     rate = jnp.fmin(jnp.fmin(0.5 * inf * dt, ir["amt_m"]), rate_tmp)
@@ -1959,7 +1959,7 @@ def irrigation_micro(P, dt, ir, zsoil, sh2o, smc1, sice):
     return amt, sh2o[0] + (rate / (-1.0 * zsoil[0]))
 
 
-def irrigation_flood(P, dt, ir, sh2o1, smc1, sice):
+def IrrigationFlood(P, dt, ir, sh2o1, smc1, sice):
     inf = philip_infil(P, dt, sh2o1, smc1, sice)
     rate = inf * dt * P["FIRTFAC"]
     rate = rate * ir["ff"]
@@ -1969,7 +1969,7 @@ def irrigation_flood(P, dt, ir, sh2o1, smc1, sice):
     return amt, rate / dt
 
 
-def tile_equi_depth(dd, dist, rad):
+def TileDrainageEquiDepth(dd, dist, rad):
     """TileDrainageEquiDepth: height of the water table in the drain above the impermeable layer (Hooghoudt equivalent depth)."""
     PI = f32(22.0) / f32(7.0)
     aspect = (2.0 * PI * dd) / dist
@@ -2064,7 +2064,7 @@ def tile_drainage(P, o, dt, zsoil, dz, sh2o, sice, wcnd, frac, dx):
     lat = W(lat < 0.001, 0.0, lat)
     lat_ave = lat / tz
     dd = P["TD_ADEPTH"] - P["TD_DDRAIN"]
-    hab = tile_equi_depth(dd, P["TD_SPAC"], P["TD_RADI"])
+    hab = TileDrainageEquiDepth(dd, P["TD_SPAC"], P["TD_RADI"])
     hgt = P["TD_DDRAIN"] - wt2
     td = ((8.0 * lat_ave * hab * hgt) + (4.0 * lat_ave * hgt * hgt)) / (P["TD_SPAC"] * P["TD_SPAC"])
     td = W(hgt <= 0.0, 0.0, td)
@@ -2134,9 +2134,9 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
     if opt_run == 3:
         pddum, runsrf0 = infil(P, dt, zsoil, sh2o, sice, sicemax, qinsur)
     elif opt_run == 6:
-        runsrf0, pddum = runoff_vic(P, smc, zsoil, qinsur, dt)
+        runsrf0, pddum = RunoffSurfaceVic(P, smc, zsoil, qinsur, dt)
     elif opt_run == 7:
-        runsrf0, pddum = runoff_xaj(P, smc, zsoil, fcr[0], qinsur, dt)
+        runsrf0, pddum = RunoffSurfaceXinAnJiang(P, smc, zsoil, fcr[0], qinsur, dt)
     elif opt_run == 8:
         runsrf0, pddum, _ = runoff_dvic(P, o, smc, sice[0], zsoil, qinsur, dt, f32(1.0e-6))
     else:
@@ -2156,9 +2156,9 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
             pdd = pdd_n
             rs_i = rs_n
         elif opt_run == 6:
-            rs_i, pdd = runoff_vic(P, smc_, zsoil, qinsur, dtfine)
+            rs_i, pdd = RunoffSurfaceVic(P, smc_, zsoil, qinsur, dtfine)
         elif opt_run == 7:
-            rs_i, pdd = runoff_xaj(P, smc_, zsoil, fcr[0], qinsur, dtfine)
+            rs_i, pdd = RunoffSurfaceXinAnJiang(P, smc_, zsoil, fcr[0], qinsur, dtfine)
         acc_n = acc_
         if opt_run == 8:
             rs_i, pdd, acc_n = runoff_dvic(P, o, smc_, sice[0], zsoil, qinsur, dtfine, acc_)
@@ -2205,7 +2205,7 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
             else:
                 a_ = -wdf[k - 1] * ddz[k - 1] / denom[k]; c_ = f32(0.); b_ = -(a_ + c_)
             ai.append(a_ * dtfine); bi.append(1. + b_ * dtfine); ci.append(c_ * dtfine); rhs.append(wflux[k] / (-denom[k]) * dtfine)
-        sol = rosr12(ai, bi, ci, rhs, jnp.int32(0))
+        sol = MatrixSolverTriDiagonal(ai, bi, ci, rhs, jnp.int32(0))
         new = [sh2o_[k] + sol[k] for k in range(NSOIL)]
         # redistribute excess above porosity
         wplus = f32(0.)
@@ -2346,7 +2346,7 @@ def groundwater(P, dt, sice, zsoil, wcnd, fcrmax, sh2o, zwt, wa, wt):
 
 
 # ----------------------------------------------------------------------------------------------
-def water(P, o, dt, zsoil, qvap, qdew, fcev, fctr, bdfall, frozen_canopy, frozen_ground, qsnow, qrain, snowhin,
+def WaterMain(P, o, dt, zsoil, qvap, qdew, fcev, fctr, bdfall, frozen_canopy, frozen_ground, qsnow, qrain, snowhin,
           ponding, elai, esai, btrani, ficeold, imelt, sfctmp, isnow, canliq, canice, tv, snowh, sneqv, snice, snliq,
           stc, zsnso, sh2o, smc, sice, zwt, wa, wt, dzsnso, wslake, fwet, rivsto, fldsto, fldfrc, fveg, td=None, ir=None, cropland=None):
     """returns dict of updated water state and fluxes"""
@@ -2359,7 +2359,7 @@ def water(P, o, dt, zsoil, qvap, qdew, fcev, fctr, bdfall, frozen_canopy, frozen
     qsnfro = W(has, qdew, 0.)
     qsdew = qdew - qsnfro
     sh2o = list(sh2o); sice = list(sice)
-    sw = snowwater(P, dt, zsoil, sfctmp, snowhin, qsnow, qsnfro, qsnsub, qrain, ficeold, imelt, isnow, snowh, sneqv,
+    sw = SnowWaterMain(P, dt, zsoil, sfctmp, snowhin, qsnow, qsnfro, qsnsub, qrain, ficeold, imelt, isnow, snowh, sneqv,
                    snice, snliq, sh2o[0], sice[0], stc, zsnso, dzsnso)
     isnow = sw["isnow"]; snowh = sw["snowh"]; sneqv = sw["sneqv"]; snice = sw["snice"]; snliq = sw["snliq"]
     stc = sw["stc"]; zsnso = sw["zsnso"]; dzsnso = sw["dzsnso"]
@@ -2386,11 +2386,11 @@ def water(P, o, dt, zsoil, qvap, qdew, fcev, fctr, bdfall, frozen_canopy, frozen
         smc1_ir = sh2o[0] + sice[0]                     # SoilMoisture(1) at this point of the step
         ir = dict(ir)
         flood_on = cropland & (ir["amt_f"] > 0.0)
-        amt_f, rate_f = irrigation_flood(P, dt, ir, sh2o[0], smc1_ir, sice)
+        amt_f, rate_f = IrrigationFlood(P, dt, ir, sh2o[0], smc1_ir, sice)
         ir["amt_f"] = W(flood_on, amt_f, ir["amt_f"])
         qinsur = qinsur + W(flood_on, rate_f, 0.0)
         micro_on = cropland & (ir["amt_m"] > 0.0)
-        amt_m, sh1 = irrigation_micro(P, dt, ir, zsoil, sh2o, smc1_ir, sice)
+        amt_m, sh1 = IrrigationMicro(P, dt, ir, zsoil, sh2o, smc1_ir, sice)
         ir["amt_m"] = W(micro_on, amt_m, ir["amt_m"])
         sh2o[0] = W(micro_on, sh1, sh2o[0])
         ir_out = ir
@@ -2591,7 +2591,7 @@ def sflx_mp(P, x, o):
     lwdn, cosz, zref = x["LWDN"], x["COSZ"], x["Z_ML"]
     zsoil = x["ZSOIL"]
     isnow = x["ISNOW"]
-    A = atm(P, o, sfcprs, sfctmp, q2, x["PRCPCONV"], x["PRCPNONC"], x["PRCPSHCV"], x["PRCPSNOW"], x["PRCPGRPL"],
+    A = AtmosForcing(P, o, sfcprs, sfctmp, q2, x["PRCPCONV"], x["PRCPNONC"], x["PRCPSHCV"], x["PRCPSNOW"], x["PRCPGRPL"],
             x["PRCPHAIL"], x["SWDN"], cosz)
     swdown = A["swdown"]
     zsnso = list(x["ZSNSO"])
@@ -2601,7 +2601,7 @@ def sflx_mp(P, x, o):
         first = p == isnow + 3
         prev = zsnso[p - 1] if p > 0 else f32(0.)
         dzsnso.append(W(a, W(first, -zsnso[p], prev - zsnso[p]), 0.))
-    lai, sai, elai, esai, igs = phenology(P, o, x["VEGTYP"], x["SNDPTH"], x["TV"], x["LAT"], x["YEARLEN"], x["JULIAN"],
+    lai, sai, elai, esai, igs = PhenologyMain(P, o, x["VEGTYP"], x["SNDPTH"], x["TV"], x["LAT"], x["YEARLEN"], x["JULIAN"],
                                           x["PLAI"], x["PSAI"], x.get("PGS"))
     if o["dveg"] in (1, 6, 7):          # PhenologyMain: input green vegetation fraction
         fveg = x["FVEG"]
@@ -2623,11 +2623,11 @@ def sflx_mp(P, x, o):
         ir = irrigation_prepare(P, o, x, A["rain"], fveg, lai, sh2o_in, cropland)
         sice_in = [jnp.fmax(0.0, x["SMC"][k] - sh2o_in[k]) for k in range(NSOIL)]
         spr_on = cropland & (ir["amt_s"] > 0.0)
-        amt_s, add_rain, hl, ev = irrigation_sprinkler(P, dt, ir, sfctmp, uu, vv, A["eair"], sh2o_in[0], x["SMC"][0], sice_in)
+        amt_s, add_rain, hl, ev = IrrigationSprinkler(P, dt, ir, sfctmp, uu, vv, A["eair"], sh2o_in[0], x["SMC"][0], sice_in)
         ir = dict(ir, amt_s=W(spr_on, amt_s, ir["amt_s"]))
         A = dict(A, rain=A["rain"] + W(spr_on, add_rain, 0.0))
         heat_irri = W(spr_on, hl, 0.0); evap_irri = W(spr_on, ev, 0.0)
-    PH = precip_heat(P, x["VEGTYP"], dt, uu, vv, elai, esai, fveg, A["bdfall"], A["rain"], A["snow"], A["fp"],
+    PH = PrecipitationHeatAdvect(P, x["VEGTYP"], dt, uu, vv, elai, esai, fveg, A["bdfall"], A["rain"], A["snow"], A["fp"],
                      x["CANLIQ"], x["CANICE"], x["TV"], sfctmp, x["TG"])
     canliq, canice, fwet = PH["canliq"], PH["canice"], PH["fwet"]
     qsnow = PH["qsnow"]
@@ -2656,7 +2656,7 @@ def sflx_mp(P, x, o):
     zlvl = W(zpdg >= zlvl, zpdg + zref, zlvl)
     cwp = P["CWPVT"]
     df, hcpct, fact = thermoprop(P, isnow, dt, snowh, snice, snliq, dzsnso, smc, sh2o, o.get("tksno", 1))
-    R = radiation(P, o, dt, cosz, tg, tv, fsno, qsnow, fwet, elai, esai, smc[0], A["solad"], A["solai"], fveg,
+    R = SurfaceRadiation(P, o, dt, cosz, tg, tv, fsno, qsnow, fwet, elai, esai, smc[0], A["solad"], A["solai"], fveg,
                   x["ALBOLD"], x["TAUSS"], sneqvo, sneqv)
     emv = 1. - jnp.exp(-(elai + esai) / 1.0)
     emg = P["EG"][0] * (1. - fsno) + P["SNOW_EMIS"] * fsno          # 4.3: snow emissivity is a table parameter
@@ -2766,7 +2766,7 @@ def sflx_mp(P, x, o):
         tgv = W(adj2, tgv_a, tgv_pre)
         tgb = W(adj2, tgv_a, tgb)
         tg_n = W(adj2, W(vv_ok, fv_ * tgv_a + one * tgv_a, tgv_a), tg_n)
-    pc = phasechange(P, o, isnow, dt, fact, dzsnso, hcpct, stc_n, snice, snliq, sneqv, snowh, smc, sh2o)
+    pc = SoilSnowWaterPhaseChange(P, o, isnow, dt, fact, dzsnso, hcpct, stc_n, snice, snliq, sneqv, snowh, smc, sh2o)
     stc, snice, snliq, sneqv, snowh, smc, sh2o, qmelt, imelt, ponding = pc
     tg = tg_n; tv = tv_n
     sice = [jnp.fmax(0.0, smc[k] - sh2o[k]) for k in range(NSOIL)]
@@ -2775,7 +2775,7 @@ def sflx_mp(P, x, o):
     qdew = jnp.abs(jnp.fmin(fgev / latheag, 0.))
     edir = qvap - qdew
     # ----------------------------------------------------------- WATER
-    Wt = water(P, o, dt, zsoil, qvap, qdew, fcev, fctr, A["bdfall"], frozen_canopy, frozen_ground, qsnow, PH["qrain"],
+    Wt = WaterMain(P, o, dt, zsoil, qvap, qdew, fcev, fctr, A["bdfall"], frozen_canopy, frozen_ground, qsnow, PH["qrain"],
                PH["snowhin"], ponding, elai, esai, btrani, x["FICEOLD"], imelt, sfctmp, isnow, canliq, canice, tv,
                snowh, sneqv, snice, snliq, stc, zsnso, sh2o, smc, sice, x["ZWT"], x["WA"], x["WT"], dzsnso, x["WSLAKE"],
                fwet, x["rivsto"], x["fldsto"], x["fldfrc"], fveg,
@@ -2830,3 +2830,31 @@ def sflx_mp(P, x, o):
                RELSMC=relsmc, FVEGMP=fveg, **irri_out, **crop_out)
     return out
 
+
+# The names before 2026-12, when the routines were given the names of the Fortran modules they stand for (tools, tests and notes use them).
+atm = AtmosForcing
+calhum = HumiditySaturation
+canres = ResistanceCanopyStomataJarvis
+combine = SnowLayerCombine
+combo = SnowLayerWaterCombo
+compact = SnowpackCompaction
+divide = SnowLayerDivide
+esat = VaporPressureSaturation
+irrigation_flood = IrrigationFlood
+irrigation_micro = IrrigationMicro
+phasechange = SoilSnowWaterPhaseChange
+precip_heat = PrecipitationHeatAdvect
+radiation = SurfaceRadiation
+ragrb = ResistanceLeafToGround
+rosr12 = MatrixSolverTriDiagonal
+runoff_vic = RunoffSurfaceVic
+snowfall = SnowfallBelowCanopy
+snowh2o = SnowpackHydrology
+snowwater = SnowWaterMain
+stomata = ResistanceCanopyStomataBallBerry
+irrigation_sprinkler = IrrigationSprinkler
+phenology = PhenologyMain
+runoff_xaj = RunoffSurfaceXinAnJiang
+tile_equi_depth = TileDrainageEquiDepth
+twostream = CanopyRadiationTwoStream
+water = WaterMain

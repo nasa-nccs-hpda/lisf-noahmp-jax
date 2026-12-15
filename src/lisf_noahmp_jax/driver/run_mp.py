@@ -401,7 +401,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
                         "yearlen": f32(yl), "hour": f32(now.hour), "gprev": f32(pm), "gpost": f32(qm), "gfac": f32(fac)})
         rawK = {k: np.stack([r[k] for r in raws]).astype(f32) for k in raws[0]}
         tmK = {k: np.array([r[k] for r in tms], f32) for k in tms[0]}
-        return times, rawK, tmK
+        return times, {k: jnp.asarray(v) for k, v in rawK.items()}, {k: jnp.asarray(v) for k, v in tmK.items()}      # host -> device here, off the main thread
 
     import threading
     from concurrent.futures import ThreadPoolExecutor
@@ -461,13 +461,14 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     sm_ = cnt_ = last_ = mn_ = mx_ = None
     sync = HY is not None or DA is not None          # routing and assimilation need this chunk's results before the next one
     pending = None
+    oex = ThreadPoolExecutor(1)
+    ofut = []
     for ci, c0 in enumerate(starts):
         t = time.time()
         times, rawK, tmK = get_forcing(ci)
         tm_["forcing_host"] += time.time() - t
         t = time.time()
-        st, accs, ys = chunk(par, stat, st, {k: jnp.asarray(v) for k, v in rawK.items()},
-                             {k: jnp.asarray(v) for k, v in tmK.items()})
+        st, accs, ys = chunk(par, stat, st, rawK, tmK)
         now = times[-1]
         if sync:
             jax.block_until_ready(accs)
@@ -478,9 +479,9 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
             tm_["chunk_device_s"].append(time.time() - t)        # dispatch only: the chunk runs while the previous one is written
             tm_["device"] += time.time() - t
             t = time.time()
-            if pending is not None:
-                finish_out(*pending)
-            pending = (accs, st["RHMIN"], now)
+            ofut.append(oex.submit(finish_out, accs, st["RHMIN"], now))      # copy, assemble and hand to the writers in order, off the main thread
+            while len(ofut) > 6:                                            # at most 6 chunks of windows alive on the device
+                ofut.pop(0).result()
         if HY is not None:
             t_r = time.time()
             rsf, rsb = np.asarray(ys[0]), np.asarray(ys[1])                     # (K, ntile) mm/s
@@ -520,8 +521,9 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         if progress:
             print(f"[{now}] wrote history  ({time.time()-t_all:.1f}s elapsed)", flush=True)
     t = time.time()
-    if pending is not None:
-        finish_out(*pending)
+    for fu in ofut:
+        fu.result()
+    oex.shutdown()
     if fex is not None:
         fex.shutdown()
     W.close()

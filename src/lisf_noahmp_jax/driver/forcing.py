@@ -30,7 +30,8 @@ def _coszenith(lon, lat, lhour, zone, julian):
     return np.minimum(np.maximum(f32(0.0), cz), f32(1.0))
 
 
-def _localtime(gmt, lon):
+def _zone_of(lon):
+    """LIS time zone of each tile (depends on the longitude only)."""
     zone = np.full(np.shape(lon), 25, dtype=np.int32)
     zone = np.where(zone == 25, 1, zone)      # fallthrough value (lon beyond range) -> 1
     found = np.zeros(np.shape(lon), bool)
@@ -38,6 +39,12 @@ def _localtime(gmt, lon):
         hit = (~found) & (lon < f32(-187.5 + 15 * i))
         zone = np.where(hit, 1 if i == 25 else i, zone)
         found |= hit
+    return zone
+
+
+def _localtime(gmt, lon, zone=None):
+    if zone is None:
+        zone = _zone_of(lon)
     change = (zone - 13).astype(f32)
     lhour = gmt + change
     lhour = np.where(lhour < 0, lhour + f32(24), lhour)
@@ -45,13 +52,13 @@ def _localtime(gmt, lon):
     return lhour.astype(f32), zone
 
 
-def zterp1(lat, lon, btime, etime, mbtime, julianb):
+def zterp1(lat, lon, btime, etime, mbtime, julianb, zone=None):
     """zterp with iflag=1: returns (weight1, weight2, czbegdata, czenddata)."""
     juliane = julianb + (1 if etime <= btime else 0)
     julianmb = julianb + (1 if mbtime < btime else 0)
-    lb, zb = _localtime(f32(btime), lon)
-    le, ze = _localtime(f32(etime), lon)
-    lm, zm = _localtime(f32(mbtime), lon)
+    lb, zb = _localtime(f32(btime), lon, zone)
+    le, ze = _localtime(f32(etime), lon, zone)
+    lm, zm = _localtime(f32(mbtime), lon, zone)
     jb = np.where(lb > btime, julianb - 1, julianb)
     je = np.where(le > etime, juliane - 1, juliane)
     jm = np.where(lm > mbtime, julianmb - 1, julianmb)
@@ -161,6 +168,7 @@ class NLDAS2:
         self.j = np.floor((self.lats.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.i = np.floor((self.lons.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.alt = alt
+        self._zone = _zone_of(self.lons)                      # time zone of each tile, once (same values as recomputing it every step)
         if alt is not None:
             alat = np.asarray(alt[0], f32); alon = np.asarray(alt[1], f32)
             self.aj = np.floor((alat.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
@@ -226,7 +234,7 @@ class NLDAS2:
         if os.environ.get("LISJAX_ULP_TAIR"):                 # chaos test: air temperature moved by one float32 ulp (default off)
             out["Tair"] = np.nextafter(out["Tair"].astype(f32), f32(np.inf))
         gmt1, gmt2 = tu.gmt_hours(t1), tu.gmt_hours(t2)
-        w1, w2, czb, cze = zterp1(self.lats, self.lons, gmt1, gmt2, tu.gmt_hours(now), tu.doy(now))
+        w1, w2, czb, cze = zterp1(self.lats, self.lons, gmt1, gmt2, tu.gmt_hours(now), tu.doy(now), self._zone)
         sw = a["SWdown"] * w1 + b["SWdown"] * w2
         alt = (sw > a["SWdown"]) & (sw > b["SWdown"]) & ((czb < 0.1) | (cze < 0.1))
         sw = np.where(alt, a["SWdown"] * wt1 + b["SWdown"] * wt2, sw)

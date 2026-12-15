@@ -112,6 +112,27 @@ Fields excluded as sentinel mismatch (the dump holds 1e4 for them, the port retu
 irrigates in a closed loop: `jax-port/STATUS_20261022.md`.) With the default option block the same replay gives 1.9e-5 / 4.6e-4 / 2.2e-3 (sgp_base), so these options agree as well as the default does on this
 one-day SGP test. That is evidence at the replay level that the options are the same as the Fortran, for one day and one region, no more.
 
+### Does the replay tell the option from its alternative? (checked 2026-12-15)
+
+Agreement with the Fortran only supports a module if the test would fail when the module is wrong. For seven of the options I replayed the same recorded calls with the **wrong** option setting and counted
+the fields whose p99 error then exceeds the regression-test limits (`tests/test_regression.py`):
+
+| Option (recorded -> replayed instead) | Result with the wrong option |
+|---|---|
+| `sfc` 2 (Chen97) -> 1 (Monin-Obukhov) | fails: TV 164x, TG 711x, FSH 1,049x, SSOIL 802x the limit |
+| `crs` 2 (Jarvis) -> 1 (Ball-Berry) | fails: FSH 249x, TV 49x, SSOIL 33x |
+| `alb` 2 (CLASS) -> 1 (BATS), CONUS snow | fails: FSA 67x |
+| `run` 4 (BATS) -> 3 (free drain) | fails: RUNSB 349,000x, SMC 35x, RUNSF 21x |
+| `irrm` 2 (micro) -> 1 (sprinkler) | fails: SMC 3,248x |
+| `frz` 2 (Koren99) -> 1 (Niu06) | **does not fail**: the data cannot tell the two apart |
+| `infdv` 2 (Green-Ampt) -> 1 (Philip), `run` 8, rain day | **does not fail**: the data cannot tell the two apart |
+
+So for Chen97, Jarvis, CLASS albedo, BATS runoff and micro irrigation the replay is evidence about the module itself. For Koren99 and for Green-Ampt (and, by the same rain-day data, Smith-Parlange, not
+tested separately) it is **not**: the Fortran output on these records is equally close to the default option's result. A test that separates them needs records where supercooled water or infiltration-limited
+rain matters (a cold, partly frozen soil; a heavy rain on dry soil). I did not look for such records. `TopModel` runoff 1 and 2 (`run` 1, 2) and sprinkler irrigation were not mutation-tested.
+
+The twelve cases are now in the test suite (`tests/data/noahmp50_{sfc2,crs2,frz2,alb2,run1,run2,run4,run8ga,run8sp,irrm2,irrt2m1}`, `test_noahmp50_p_options`); the comment above the test records the same limitation.
+
 **What I have not done:** change `PORT_INVENTORY.md`. Whether replay evidence on these dumps moves a module from P to T under that file's definition ("compared against the real Fortran LIS ... replay tests in
 `tests/` and closed-loop runs in `docs/reports/`") is for the owner to decide. The replay tests in `tests/` still hold only the cases listed in `tests/README.md`; to make this evidence part of the CI suite,
 a few thousand calls per option would have to be added to `tests/data` (the dumps themselves are 466 MB to 1.4 GB each).

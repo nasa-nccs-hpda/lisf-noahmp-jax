@@ -109,3 +109,19 @@ def test_noahmp50_crop():
 def test_noahmp50_irrigation_trigger2():
     stats, n = R.noahmp50(os.path.join(HERE, "data", "noahmp50_irrt2"))
     check(stats, dict(MP50, SMC=1e-6, IRWATSI=1e-6, IRWATMI=1e-6, IRWATFI=1e-6, IRNUMSI=0.5, IRNUMMI=0.5, IRNUMFI=0.5, IRRSPLH=1e3))
+
+
+# Added 2026-12-15 (docs/reports/OPTION_REPLAY_MATRIX_20261215.md): the options the inventory lists as "ported, not compared", replayed against recorded Fortran calls (150-300 calls
+# each; data built by make_test_data.py). Same limits as the other 5.0 cases; measured p99 are 5 to 16 percent of them.
+# Discrimination was checked by replaying each case with the WRONG option: sfc2, crs2, alb2, run4 and irrm2 then fail by factors of 20 to more than 1,000, so those cases would catch an
+# error in the option's module. frz2, run8ga and run8sp do NOT tell their option from the default on these records (the same limits are met by the wrong option): they guard
+# against regressions of the code path, not against an error in Koren99, Green-Ampt or Smith-Parlange.
+P_OPTION_CASES = ["noahmp50_sfc2", "noahmp50_crs2", "noahmp50_frz2", "noahmp50_alb2", "noahmp50_run1", "noahmp50_run2", "noahmp50_run4", "noahmp50_run8ga", "noahmp50_run8sp",
+                  "noahmp50_irrm2", "noahmp50_irrt2m1"]
+
+
+@pytest.mark.parametrize("tag", P_OPTION_CASES)
+def test_noahmp50_p_options(tag):
+    stats, n = R.noahmp50(os.path.join(HERE, "data", tag))
+    assert n >= 100
+    check(stats, MP50_RUN)

@@ -168,3 +168,17 @@ if __name__ == "__main__":
     open(os.path.join(OUT, "noahmp50_crop1", "NoahmpTable.TBL"), "w").write(grp)
     # irrigation trigger 2 (crop season from the PLANTING / HARVEST maps), flood method, patched LIS build as above
     mp_family("noahmp50_irrt2", f"{RUN}/mp50v_sgp_irrt2m3", n=150)
+
+    # Added 2026-12-15: the Noah-MP 5.0 options the inventory lists as "ported, not compared" (docs/reports/OPTION_REPLAY_MATRIX_20261215.md): Chen97 surface layer (sfc 2), Jarvis stomatal
+    # resistance (crs 2), Koren99 supercooled water (frz 2), CLASS snow albedo (alb 2, CONUS 1 Feb 2017, snow records first), TopModel and BATS runoff (run 1, 2, 4), Green-Ampt and
+    # Smith-Parlange infiltration (run 8, infdv 2 and 3, SGP 14 Feb 2017 rain day), micro and sprinkler irrigation (irrm 2; irr 2 with method 1)
+    mp_family("noahmp50_sfc2", f"{RUN}/mp50v_sgp_sfc2", n=300)
+    mp_family("noahmp50_crs2", f"{RUN}/mp50v_sgp_crs2", n=300)
+    mp_family("noahmp50_frz2", f"{RUN}/mp50v_sgp_frz2", n=300)
+    mp_family("noahmp50_alb2", f"{RUN}/mp50v_conus_alb2", n=300)
+    for r in (1, 2, 4):
+        mp_family(f"noahmp50_run{r}", f"{RUN}/mp50v_sgp_runoff{r}", n=70, wet=True)
+    mp_family("noahmp50_run8ga", f"{RUN}/mp50v_sgp_runoff8gaw", n=80, wet=True)
+    mp_family("noahmp50_run8sp", f"{RUN}/mp50v_sgp_runoff8spw", n=80, wet=True)
+    mp_family("noahmp50_irrm2", f"{RUN}/mp50v_sgp_irrm2", n=150)
+    mp_family("noahmp50_irrt2m1", f"{RUN}/mp50v_sgp_irrt2m1", n=150)

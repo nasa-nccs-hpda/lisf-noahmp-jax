@@ -48,3 +48,29 @@ def test_split_albedo_is_bitwise_identical(alb):
     assert all(np.isfinite(a).all() for a in n_old), "the synthetic inputs must give finite outputs, or the comparison means nothing"
     for a, b in zip(n_new, n_old):
         assert a.tobytes() == b.tobytes()
+
+
+@pytest.mark.parametrize("tksno", [1, 2, 3, 4, 5])
+def test_split_thermal_property_is_bitwise_identical(tksno):
+    import legacy_thermoprop as lt
+    n = 3000; r = np.random.default_rng(100 + tksno)
+    u = lambda lo, hi, *sh: r.uniform(lo, hi, (n,) + sh).astype(F32)
+    P = dict(SMCMAX=np.tile(np.array([0.4, 0.42, 0.44, 0.46], F32), (n, 1)), CSOIL=np.full(n, 2.0e6, F32), URBAN_FLAG=np.where(r.random(n) < 0.1, 1.0, 0.0).astype(F32),
+             QUARTZ=np.tile(np.array([0.4, 0.35, 0.3, 0.25], F32), (n, 1)))
+    x = dict(isnow=r.integers(-3, 1, n).astype(np.int32), snowh=u(0, 1), snice=u(0, 60, 3), sniq=u(0, 5, 3), dz=u(0.02, 1.0, 7), smc=u(0.05, 0.4, 4),
+             sh2o=u(0.01, 0.2, 4))
+    x["sh2o"] = np.minimum(x["sh2o"], x["smc"])
+
+    def run(f):
+        def one(P_, x_):
+            df, hc, fact = f(P_, x_["isnow"], 1800.0, x_["snowh"], [x_["snice"][i] for i in range(3)], [x_["sniq"][i] for i in range(3)],
+                             [x_["dz"][i] for i in range(7)], [x_["smc"][i] for i in range(4)], [x_["sh2o"][i] for i in range(4)], tksno)
+            return jnp.stack(df), jnp.stack(hc), jnp.stack(fact)
+        return jax.jit(jax.vmap(one))({k: jnp.asarray(v) for k, v in P.items()}, {k: jnp.asarray(v) for k, v in x.items()})
+    new, old = run(nm.GroundThermalProperty), run(lt.thermoprop_before_split)
+    assert all(np.isfinite(np.asarray(a)).all() for a in old)
+    for a, b in zip(new, old):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    assert nm.thermoprop is nm.GroundThermalProperty
+    for fn in ("SnowThermalProperty", "SoilThermalProperty", "GroundThermalProperty"):
+        assert callable(getattr(nm, fn))

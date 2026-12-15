@@ -266,11 +266,12 @@ def tdfcnd(P, k, smc, sh2o):
     return ake * (thksat - thkdry) + thkdry
 
 
-def thermoprop(P, isnow, dt, snowh, snice, sniq, dz, smc, sh2o, tksno=1):
-    """returns df[7], hcpct[7], fact[7]; snice/sniq length 3 (snow layers), dz length 7"""
-    df = [None] * NL
-    hc = [None] * NL
-    fact = [None] * NL
+def SnowThermalProperty(isnow, dz, snice, sniq, tksno=1):
+    """Fortran SnowThermalPropertyMod: heat capacity and thermal conductivity of the 3 snow layers. Returns (df, hc) = (ThermConductSnow, HeatCapacVolSnow), lists of 3.
+    Names: isnow = NumSnowLayerNeg, dz = ThicknessSnowSoilLayer, snice = SnowIce, sniq = SnowLiqWater, tksno = OptSnowThermConduct (1 to 5).
+    Constants: CICE, CWAT = ConstHeatCapacIce, ConstHeatCapacWater; DENICE, DENH2O = ConstDensityIce, ConstDensityWater."""
+    df = [None] * 3
+    hc = [None] * 3
     for p in range(3):
         a = isnow + 3 <= p
         dzs = W(a, dz[p], 1.0)
@@ -290,12 +291,39 @@ def thermoprop(P, isnow, dt, snowh, snice, sniq, dz, smc, sh2o, tksno=1):
         else:
             k_ = 2.22 * (bdsnoi / 1000.0) ** 1.88                    # Douville (Yen 1981)
         df[p] = W(a, k_, 0.)
+    return df, hc
+
+
+def SoilThermalProperty(P, smc, sh2o):
+    """Fortran SoilThermalPropertyMod: heat capacity and thermal conductivity of the NSOIL soil layers (tdfcnd = the conductivity function). Returns (df, hc) =
+    (ThermConductSoil, HeatCapacVolSoil). Names: smc = SoilMoisture, sh2o = SoilLiqWater; P["SMCMAX"], P["CSOIL"] = SoilMoistureSat, SoilHeatCapacity;
+    CWAT, CICE, CPAIR = ConstHeatCapacWater, ConstHeatCapacIce, ConstHeatCapacAir. P["URBAN_FLAG"] > 0.5 gives the urban value 3.24."""
+    df = [None] * NSOIL
+    hc = [None] * NSOIL
+    for k in range(NSOIL):
+        sice = smc[k] - sh2o[k]
+        hc[k] = sh2o[k] * CWAT + (1.0 - P["SMCMAX"][k]) * P["CSOIL"] + (P["SMCMAX"][k] - smc[k]) * CPAIR + sice * CICE
+        d = tdfcnd(P, k, smc[k], sh2o[k])
+        df[k] = W(P["URBAN_FLAG"] > 0.5, 3.24, d)
+    return df, hc
+
+
+def GroundThermalProperty(P, isnow, dt, snowh, snice, sniq, dz, smc, sh2o, tksno=1):
+    """Fortran GroundThermalPropertyMod: snow and soil properties of all NL = 7 layers, the time factor fact (= dt / (HeatCapacVol * thickness), 0 for absent
+    snow layers) and the conductivity of the top soil layer adjusted for snow. returns df[7], hcpct[7], fact[7]; snice/sniq length 3 (snow layers), dz length 7
+    (Before 2026-12 this chain was one function, `thermoprop`.)"""
+    df = [None] * NL
+    hc = [None] * NL
+    fact = [None] * NL
+    dfs, hcs = SnowThermalProperty(isnow, dz, snice, sniq, tksno)
+    for p in range(3):
+        hc[p] = hcs[p]
+        df[p] = dfs[p]
+    dfg, hcg = SoilThermalProperty(P, smc, sh2o)
     for k in range(NSOIL):
         p = k + 3
-        sice = smc[k] - sh2o[k]
-        hc[p] = sh2o[k] * CWAT + (1.0 - P["SMCMAX"][k]) * P["CSOIL"] + (P["SMCMAX"][k] - smc[k]) * CPAIR + sice * CICE
-        d = tdfcnd(P, k, smc[k], sh2o[k])
-        df[p] = W(P["URBAN_FLAG"] > 0.5, 3.24, d)
+        hc[p] = hcg[k]
+        df[p] = dfg[k]
     for p in range(NL):
         a = isnow + 3 <= p
         fact[p] = W(a, dt / (hc[p] * W(a, dz[p], 1.0)), 0.)
@@ -306,6 +334,9 @@ def thermoprop(P, isnow, dt, snowh, snice, sniq, dz, smc, sh2o, tksno=1):
     df3_1 = (df[3] * dz[3] + dfl0 * dzl0) / (dzl0 + dz[3])
     df[3] = W(isnow == 0, df3_0, df3_1)
     return df, hc, fact
+
+
+thermoprop = GroundThermalProperty      # the name before the split into the Fortran modules
 
 
 # ----------------------------------------------------------------------------------------------

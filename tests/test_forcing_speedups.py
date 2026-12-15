@@ -18,3 +18,39 @@ def test_zterp1_cache_is_bitwise_identical_over_two_days():
         got = fo.zterp1(lat, lon, btime, etime, mb, day, zone, cache)
         for a, b in zip(ref, got):
             assert a.tobytes() == b.tobytes()
+
+
+def test_nldas2_read_ahead_matches_serial_read(tmp_path):
+    """NLDAS2.at with the read-ahead thread and a worker pool (called from several threads, out of order) equals the serial read, byte for byte."""
+    import datetime as dt
+    from concurrent.futures import ThreadPoolExecutor
+    import netCDF4 as nc
+    from lisf_noahmp_jax.driver import timeutil as tu
+    ny = nx = 8
+    la = (25.0625 + 0.125 * np.arange(ny)).astype(f32); lo = (-100.9375 + 0.125 * np.arange(nx)).astype(f32)
+    rng = np.random.default_rng(5)
+    t0 = dt.datetime(2008, 10, 1, 0)
+    for h in range(60):
+        t = t0 + dt.timedelta(hours=h)
+        p = tmp_path / f"{t.year}/{tu.doy(t):03d}"; p.mkdir(parents=True, exist_ok=True)
+        with nc.Dataset(p / f"NLDAS_FORA0125_H.A{t:%Y%m%d}.{t:%H}00.020.nc", "w") as d:
+            d.createDimension("time", 1); d.createDimension("lat", ny); d.createDimension("lon", nx)
+            d.createVariable("lat", "f4", ("lat",))[:] = la; d.createVariable("lon", "f4", ("lon",))[:] = lo
+            for v in fo.NLDAS2.VARS:
+                d.createVariable(v, "f4", ("time", "lat", "lon"))[:] = rng.uniform(1, 300, (1, ny, nx)).astype(f32)
+    tl = la[rng.integers(0, ny, 50)] + 0.01; tn = lo[rng.integers(0, nx, 50)] + 0.01
+    times = [t0 + dt.timedelta(minutes=30 * (k + 1)) for k in range(80)]
+    import os
+    os.environ["LISJAX_FORCING_PROCS"] = "1"
+    ser = fo.NLDAS2(str(tmp_path), tl, tn, fmt="netcdf", t_ref=t0)
+    ref = [ser.at(t) for t in times]
+    os.environ["LISJAX_FORCING_PROCS"] = "3"
+    par = fo.NLDAS2(str(tmp_path), tl, tn, fmt="netcdf", t_ref=t0)
+    try:
+        with ThreadPoolExecutor(4) as ex:
+            got = list(ex.map(par.at, times))
+    finally:
+        par.close()
+    for r, g in zip(ref, got):
+        for k in r:
+            assert np.asarray(r[k]).tobytes() == np.asarray(g[k]).tobytes(), k

@@ -3,6 +3,7 @@ linear time interpolation of state variables, zenith-angle interpolation of SWdo
 Mirrors lis/metforcing/nldas2/{get,read_nldas2a,timeinterp}_nldas2.F90 and lis/interp/zterp.F90."""
 import datetime as dt
 import os
+import threading
 import time
 import numpy as np
 import netCDF4 as nc
@@ -192,8 +193,8 @@ class NLDAS2:
             self.aj = np.floor((alat.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
             self.ai = np.floor((alon.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.cache = {}
-        import threading
-        self._lock = threading.RLock()                       # at() may run in several threads (run_mp prefetch)
+        self._cv = threading.Condition()                     # at() may run in several threads (run_mp prefetch); the reader thread fills the cache
+        self._reader = None; self._stop = False; self._err = None; self._next_t = None; self._max_req = dt.datetime(1900, 1, 1)
         self._ex = None
         self.nproc = int(os.environ.get("LISJAX_FORCING_PROCS", min(8, len(os.sched_getaffinity(0)))))
 
@@ -202,30 +203,69 @@ class NLDAS2:
         return f"{self.root}/{t.year}/{tu.doy(t):03d}/NLDAS_FORA0125_H.A{t:%Y%m%d}.{t:%H}00.{ext}"
 
     def hourly(self, t):
-        """Hourly file values at the tiles. A cache miss reads the next LOOKAHEAD hours in parallel (worker processes: netCDF-C is
-        not thread-safe), so the sequential time loop mostly hits the cache. Values are identical to a serial read."""
-        t0 = time.time()
-        with self._lock:
+        """Hourly file values at the tiles. Files are read ahead by a dedicated thread (worker processes read, since netCDF-C is not thread-safe) so the
+        callers, which may be several threads working on neighbouring hours, wait only if the reader is behind. Values are identical to a serial read."""
+        if self.nproc <= 1:
+            return self._hourly_serial(t)
+        with self._cv:
+            self._max_req = max(self._max_req, t)
+            if self._reader is None:
+                self._next_t = t
+                self._reader = threading.Thread(target=self._read_ahead, daemon=True)
+                self._reader.start()
+            self._cv.notify_all()
+            t0 = time.time()
+            while t not in self.cache:
+                if t < self._next_t:                      # already read once and no longer cached (evicted, or no such file): read just this hour
+                    break
+                if self._err is not None:
+                    raise self._err
+                self._cv.wait(0.5)
             self.t_lockwait += time.time() - t0
-            return self._hourly(t)
-
-    def _hourly(self, t):
-        if t not in self.cache:
-            want = [t + dt.timedelta(hours=k) for k in range(self.LOOKAHEAD) if t + dt.timedelta(hours=k) not in self.cache]
-            pool = self._pool()
-            tr = time.time()
-            if pool is None:
-                got = [(w, _read_hour(self._job(w))) for w in want[:1]]
-            else:
-                got = list(zip(want, pool.map(_read_hour, [self._job(w) for w in want])))
-            self.t_read += time.time() - tr
-            while len(self.cache) + len(got) > 3 * self.LOOKAHEAD:
-                self.cache.pop(next(iter(self.cache)))
-            for w, r in got:
-                if r is not None:
-                    self.cache[w] = r
-            if t not in self.cache:
+            r = self.cache.get(t)
+        if r is None:
+            r = _read_hour(self._job(t))
+            if r is None:
                 raise FileNotFoundError(self._path(t))
+        return r
+
+    KEEP = 16        # hours behind the newest request kept in the cache
+    AHEAD = 40       # hours the reader runs ahead of the newest request
+
+    def _read_ahead(self):
+        try:
+            while not self._stop:
+                with self._cv:
+                    while not self._stop and self._next_t > self._max_req + dt.timedelta(hours=self.AHEAD):
+                        self._cv.wait(0.5)
+                    if self._stop:
+                        return
+                    want = [self._next_t + dt.timedelta(hours=k) for k in range(self.LOOKAHEAD // 2)]
+                tr = time.time()
+                got = list(zip(want, self._pool().map(_read_hour, [self._job(w) for w in want])))
+                with self._cv:
+                    self.t_read += time.time() - tr
+                    for w, r in got:
+                        if r is not None:
+                            self.cache[w] = r
+                    self._next_t = want[-1] + dt.timedelta(hours=1)
+                    lo = self._max_req - dt.timedelta(hours=self.KEEP)
+                    for k in [k for k in self.cache if k < lo]:
+                        del self.cache[k]
+                    self._cv.notify_all()
+        except Exception as e:                                   # surface to the callers
+            with self._cv:
+                self._err = e
+                self._cv.notify_all()
+
+    def _hourly_serial(self, t):
+        if t not in self.cache:
+            r = _read_hour(self._job(t))
+            if r is None:
+                raise FileNotFoundError(self._path(t))
+            while len(self.cache) > 3 * self.LOOKAHEAD:
+                self.cache.pop(next(iter(self.cache)))
+            self.cache[t] = r
         return self.cache[t]
 
     def _job(self, t):
@@ -241,6 +281,11 @@ class NLDAS2:
         return self._ex
 
     def close(self):
+        self._stop = True
+        if self._reader is not None:
+            with self._cv:
+                self._cv.notify_all()
+            self._reader.join(5)
         if self._ex is not None:
             self._ex.shutdown()
             self._ex = None

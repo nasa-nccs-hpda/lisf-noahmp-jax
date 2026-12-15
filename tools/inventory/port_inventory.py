@@ -15,16 +15,16 @@ M = {
  "ResistanceAboveCanopyMostMod": ("T", "sfcdif1 (sfc=1)"), "ResistanceAboveCanopyChen97Mod": ("P", "sfcdif2 (sfc=2)"),
  "ResistanceBareGroundMostMod": ("T", "sfcdif1"), "ResistanceBareGroundChen97Mod": ("P", "sfcdif2"), "ResistanceLeafToGroundMod": ("T", "ragrb"),
  "ResistanceCanopyStomataBallBerryMod": ("T", "stomata (crs=1)"), "ResistanceCanopyStomataJarvisMod": ("P", "canres (crs=2)"),
- "ResistanceGroundEvaporationMod": ("T", "bare_flux/vege_flux (rsf=1)"), "SurfaceAlbedoMod": ("T", "albedo"), "SurfaceRadiationMod": ("T", "radiation"),
- "CanopyRadiationTwoStreamMod": ("T", "twostream"), "GroundAlbedoMod": ("T", "albedo"), "SnowAlbedoBatsMod": ("T", "albedo (alb=1)"),
- "SnowAlbedoClassMod": ("P", "albedo (alb=2)"), "SnowAgingBatsMod": ("T", "albedo"), "SurfaceEmissivityMod": ("T", "sflx_mp"),
+ "ResistanceGroundEvaporationMod": ("T", "bare_flux/vege_flux (rsf=1)"), "SurfaceAlbedoMod": ("T", "SurfaceAlbedo"), "SurfaceRadiationMod": ("T", "radiation"),
+ "CanopyRadiationTwoStreamMod": ("T", "twostream"), "GroundAlbedoMod": ("T", "GroundAlbedo"), "SnowAlbedoBatsMod": ("T", "SnowAlbedoBats"),
+ "SnowAlbedoClassMod": ("P", "SnowAlbedoClass"), "SnowAgingBatsMod": ("T", "SnowAgingBats"), "SurfaceEmissivityMod": ("T", "sflx_mp"),
  "GroundRoughnessPropertyMod": ("T", "sflx_mp"), "PsychrometricVariableMod": ("T", "sflx_mp"), "HumiditySaturationMod": ("T", "calhum"),
- "VaporPressureSaturationMod": ("T", "esat"), "PrecipitationHeatAdvectMod": ("T", "precip_heat"), "AtmosForcingMod": ("T", "atm"),
- "SoilSnowTemperatureMainMod": ("T", "tsnosoi"), "SoilSnowTemperatureSolverMod": ("T", "tsnosoi"), "SoilSnowThermalDiffusionMod": ("T", "tsnosoi"),
- "SoilThermalPropertyMod": ("T", "tdfcnd, thermoprop"), "SnowThermalPropertyMod": ("T", "thermoprop (tksno=1 tested; 2-5 not)"), "GroundThermalPropertyMod": ("T", "thermoprop"),
+ "VaporPressureSaturationMod": ("T", "esat"), "PrecipitationHeatAdvectMod": ("T", "PrecipitationHeatAdvect"), "AtmosForcingMod": ("T", "atm"),
+ "SoilSnowTemperatureMainMod": ("T", "SoilSnowTemperatureMain"), "SoilSnowTemperatureSolverMod": ("T", "SoilSnowTemperatureSolver"), "SoilSnowThermalDiffusionMod": ("T", "SoilSnowThermalDiffusion"),
+ "SoilThermalPropertyMod": ("T", "SoilThermalProperty"), "SnowThermalPropertyMod": ("T", "SnowThermalProperty"), "GroundThermalPropertyMod": ("T", "GroundThermalProperty"),
  "SoilSnowWaterPhaseChangeMod": ("T", "phasechange"), "SoilWaterSupercoolKoren99Mod": ("P", "frh2o_mp (frz=2)"), "SoilWaterSupercoolNiu06Mod": ("T", "frh2o_mp"),
  "MatrixSolverTriDiagonalMod": ("T", "rosr12"),
- "WaterMainMod": ("T", "water"), "CanopyHydrologyMod": ("T", "canwater"), "CanopyWaterInterceptMod": ("T", "canwater"), "SnowfallBelowCanopyMod": ("T", "snowfall"),
+ "WaterMainMod": ("T", "water"), "CanopyHydrologyMod": ("T", "canwater"), "CanopyWaterInterceptMod": ("T", "CanopyWaterIntercept"), "SnowfallBelowCanopyMod": ("T", "snowfall"),
  "SnowWaterMainMod": ("T", "snowwater"), "SnowpackHydrologyMod": ("T", "snowh2o"), "SnowLayerCombineMod": ("T", "combine"), "SnowLayerDivideMod": ("T", "divide"),
  "SnowLayerWaterComboMod": ("T", "combo"), "SnowpackCompactionMod": ("T", "compact"), "SnowCoverGroundNiu07Mod": ("T", "sflx_mp"),
  "SoilWaterMainMod": ("T", "soilwater"), "SoilMoistureSolverMod": ("T", "soilwater"), "SoilWaterDiffusionRichardsMod": ("T", "soilwater"),
@@ -74,7 +74,10 @@ for k in "TPND?":
 # ---- reverse map: JAX function -> Fortran modules, and JAX functions with no module mapped; function names are checked against the JAX source
 import ast, re
 here = os.path.dirname(os.path.abspath(__file__)); phys = os.path.join(here, "..", "..", "src", "lisf_noahmp_jax", "physics")
-defs = {n.name for f in ("noahmp50_jax.py",) for n in ast.walk(ast.parse(open(os.path.join(phys, f)).read())) if isinstance(n, ast.FunctionDef)}
+_tree = ast.parse(open(os.path.join(phys, "noahmp50_jax.py")).read())
+defs = {n.name for n in ast.walk(_tree) if isinstance(n, ast.FunctionDef)}
+alias = {t.targets[0].id: t.value.id for t in _tree.body if isinstance(t, ast.Assign) and isinstance(t.targets[0], ast.Name) and isinstance(t.value, ast.Name) and t.value.id in defs}
+
 rev = collections.defaultdict(list); bad = []
 for name, n, st, fn in rows:
     if st == "D" or st == "N" or "noahmp50_glacier_jax" in fn or fn.startswith(("types", "diagnostic")):
@@ -83,6 +86,7 @@ for name, n, st, fn in rows:
         f = part.strip().split(" ")[0]
         if not f:
             continue
+        f = alias.get(f, f)                     # the old name of a routine that was renamed to its Fortran module name
         (rev[f].append(name) if f in defs else bad.append((name, f)))
 print("\n## JAX function -> Fortran modules\n\n| JAX function (physics/noahmp50_jax.py) | Fortran modules it covers |\n|---|---|")
 for f in sorted(rev, key=lambda x: min(i for i, d in enumerate(re.findall(r"def (\w+)", open(os.path.join(phys, "noahmp50_jax.py")).read())) if d == x)):

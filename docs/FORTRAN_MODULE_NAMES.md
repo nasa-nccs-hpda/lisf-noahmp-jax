@@ -39,7 +39,7 @@ plus `tests/test_fortran_modules.py` (the new chain against the frozen old routi
 
 - `canwater` is `CanopyHydrologyMod` alone; the inventory also lists `CanopyWaterInterceptMod` under it. The interception was inside `precip_heat`, which is why that routine is now two
   (`CanopyWaterIntercept`, `PrecipitationHeatAdvect`). A first version of this change named the combined routine `PrecipitationHeatAdvect` as if it were one module; that was wrong and is fixed.
-- `tools/inventory/port_inventory.py` maps JAX names to modules by the old names; the old names are aliases (assignments, not `def`s), so it will report them as missing until it is updated.
+- `tools/inventory/port_inventory.py` mapped JAX names to modules by the old names. It now resolves the aliases and maps the split modules to their own routines; its counts are unchanged (T 92, P 15, N 4, D 15) and it reports no unmapped name. `docs/PORT_INVENTORY.md` itself has not been regenerated.
 
 ## Not done
 

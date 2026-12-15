@@ -310,6 +310,11 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     from ..physics import noahmp50_jax, noahmp50_glacier_jax
     step = model_mp.make_step(S, jit=False, phys=noahmp50_jax, glac=noahmp50_glacier_jax)
     chunk = make_chunk(S, step)
+    if os.environ.get("LISJAX_EXEC_CACHE"):
+        from lisf_noahmp_jax.driver.exec_cache import ChunkExecutable
+        chunk = ChunkExecutable(chunk, os.environ["LISJAX_EXEC_CACHE"], extra=repr((sorted(S.o.items()), S.dt, S.dz8w, S.dx, S.veg["ISURBAN"], nens,
+                                                                         # every constant the compiled step captured from the setup (the rest enters as arguments)
+                                                                         np.asarray(S.zsoil).tobytes(), np.asarray(getattr(S, "glacier_idx", [])).tobytes())))
     FP = None
     if S.cfg.s("Forcing perturbation algorithm").lower() != "none":
         assert S.cfg.s("Forcing perturbation algorithm") == "GMAO scheme"

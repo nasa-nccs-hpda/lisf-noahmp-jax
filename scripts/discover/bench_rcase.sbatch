@@ -3,6 +3,7 @@
 #   SRC       directory holding src/ of the code under test (default: the environment's installed package)
 #   CACHE_DIR JAX compilation cache (empty directory = cold run, filled one = warm run)
 #   END_D     last day (default 2008-10-11 = 10 days)
+#   EXEC_CACHE directory of the serialized chunk executable (LISJAX_EXEC_CACHE); first run saves, later runs load
 #   TAG       label of the result file
 # Submit with R_CASE, DISCOVER_WORK exported and VENV_REPO = a repository directory that has .venv:
 #   sbatch -A ilab -C rome scripts/discover/bench_rcase.sbatch
@@ -18,6 +19,7 @@ echo "host: $(hostname) SRC=${SRC:-installed} CACHE_DIR=${CACHE_DIR:-none} PROCS
 [ -n "$SRC" ] && export PYTHONPATH=$SRC/src
 $PY $VENV_REPO/scripts/discover/mkcfg.py $R_CASE/${R_CFG:-lis.config.nldas2.Basic.OL} $CFG 2008 10 ${END_D:-11} $OUT
 export LISJAX_FORCING_PROCS=${PROCS:-8} JAX_PLATFORMS=cuda
+[ -n "$EXEC_CACHE" ] && export LISJAX_EXEC_CACHE=$EXEC_CACHE
 [ -n "$CACHE_DIR" ] && { mkdir -p $CACHE_DIR; export JAX_COMPILATION_CACHE_DIR=$CACHE_DIR JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=1; }
 T0=$(date +%s.%N)
 $PY -m cProfile -o $J/prof_${TAG:-x}_$SLURM_JOB_ID.prof -m lisf_noahmp_jax.cli -C $R_CASE $CFG | grep -v "wrote history"

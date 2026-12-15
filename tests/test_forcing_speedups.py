@@ -30,7 +30,7 @@ def test_nldas2_read_ahead_matches_serial_read(tmp_path):
     la = (25.0625 + 0.125 * np.arange(ny)).astype(f32); lo = (-100.9375 + 0.125 * np.arange(nx)).astype(f32)
     rng = np.random.default_rng(5)
     t0 = dt.datetime(2008, 10, 1, 0)
-    for h in range(60):
+    for h in range(72):
         t = t0 + dt.timedelta(hours=h)
         p = tmp_path / f"{t.year}/{tu.doy(t):03d}"; p.mkdir(parents=True, exist_ok=True)
         with nc.Dataset(p / f"NLDAS_FORA0125_H.A{t:%Y%m%d}.{t:%H}00.020.nc", "w") as d:
@@ -45,15 +45,20 @@ def test_nldas2_read_ahead_matches_serial_read(tmp_path):
     ser = fo.NLDAS2(str(tmp_path), tl, tn, fmt="netcdf", t_ref=t0)
     ref = [ser.at(t) for t in times]
     os.environ["LISJAX_FORCING_PROCS"] = "3"
-    par = fo.NLDAS2(str(tmp_path), tl, tn, fmt="netcdf", t_ref=t0)
-    try:
-        with ThreadPoolExecutor(4) as ex:
-            got = list(ex.map(par.at, times))
-    finally:
-        par.close()
-    for r, g in zip(ref, got):
-        for k in r:
-            assert np.asarray(r[k]).tobytes() == np.asarray(g[k]).tobytes(), k
+    os.environ["LISJAX_FORCING_CACHE"] = str(tmp_path / "fcache")
+    for round_ in range(2):                         # the first round fills the per-day forcing cache, the second reads from it
+        par = fo.NLDAS2(str(tmp_path), tl, tn, fmt="netcdf", t_ref=t0)
+        try:
+            with ThreadPoolExecutor(4) as ex:
+                got = list(ex.map(par.at, times))
+        finally:
+            par.close()
+        for r, g in zip(ref, got):
+            for k in r:
+                assert np.asarray(r[k]).tobytes() == np.asarray(g[k]).tobytes(), (round_, k)
+        if round_ == 0:
+            assert any(p.suffix == ".npz" for p in (tmp_path / "fcache").rglob("*")), "no day file was written"
+    del os.environ["LISJAX_FORCING_CACHE"]
 
 
 def test_shared_memory_writer_equals_direct_write(tmp_path, monkeypatch):

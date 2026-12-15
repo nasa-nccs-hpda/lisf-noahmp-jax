@@ -186,12 +186,18 @@ class NLDAS2:
         self.i = np.floor((self.lons.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.alt = alt
         self._cz = {}
+        self.fcache = os.environ.get("LISJAX_FORCING_CACHE") or None     # optional: per-tile hourly forcing kept as one file per UTC day
         self.t_read = 0.0; self.t_lockwait = 0.0              # seconds in file reads (inside the lock) and waiting for the lock, summed over threads
         self._zone = _zone_of(self.lons)                      # time zone of each tile, once (same values as recomputing it every step)
         if alt is not None:
             alat = np.asarray(alt[0], f32); alon = np.asarray(alt[1], f32)
             self.aj = np.floor((alat.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
             self.ai = np.floor((alon.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
+        import hashlib                                         # the forcing cache is keyed by the source, the variables and the tile -> source-cell map (the files are assumed unchanged)
+        _h = hashlib.sha1(repr((os.path.abspath(root), fmt, self.vars)).encode())
+        for _a in (self.j, self.i) + ((self.aj, self.ai) if alt is not None else ()):
+            _h.update(np.ascontiguousarray(_a).tobytes())
+        self._digest = _h.hexdigest()[:16]
         self.cache = {}
         self._cv = threading.Condition()                     # at() may run in several threads (run_mp prefetch); the reader thread fills the cache
         self._reader = None; self._stop = False; self._err = None; self._next_t = None; self._max_req = dt.datetime(1900, 1, 1)
@@ -232,6 +238,28 @@ class NLDAS2:
     KEEP = 16        # hours behind the newest request kept in the cache
     AHEAD = 40       # hours the reader runs ahead of the newest request
 
+    def _day_cache_path(self, t):
+        return f"{self.fcache}/{self._digest}/{t:%Y%m%d}.npz"
+
+    def _day_from_cache(self, t):
+        """24 hourly dicts of the UTC day starting at t from the forcing cache, or None."""
+        p = self._day_cache_path(t)
+        if not os.path.exists(p):
+            return None
+        try:
+            with np.load(p) as z:
+                arr = {k: z[k] for k in z.files}
+            return [{k: v[h] for k, v in arr.items()} for h in range(24)]
+        except Exception:                                     # unreadable (e.g. a partial copy): read the files instead
+            return None
+
+    def _day_to_cache(self, t, got):
+        arr = {k: np.stack([g[k] for g in got]) for k in got[0]}
+        p = self._day_cache_path(t); os.makedirs(os.path.dirname(p), exist_ok=True)
+        tmp = p[:-4] + f".tmp{os.getpid()}.npz"
+        np.savez(tmp, **arr)
+        os.replace(tmp, p)
+
     def _read_ahead(self):
         try:
             while not self._stop:
@@ -240,9 +268,22 @@ class NLDAS2:
                         self._cv.wait(0.5)
                     if self._stop:
                         return
-                    want = [self._next_t + dt.timedelta(hours=k) for k in range(self.LOOKAHEAD // 2)]
+                    t0 = self._next_t
+                    if self.fcache:                                   # whole UTC days, so a day is one cache file
+                        n = 24 - t0.hour
+                    else:
+                        n = self.LOOKAHEAD // 2
+                    want = [t0 + dt.timedelta(hours=k) for k in range(n)]
                 tr = time.time()
-                got = list(zip(want, self._pool().map(_read_hour, [self._job(w) for w in want])))
+                day = None
+                if self.fcache and n == 24:
+                    day = self._day_from_cache(t0)
+                if day is not None:
+                    got = list(zip(want, day))
+                else:
+                    got = list(zip(want, self._pool().map(_read_hour, [self._job(w) for w in want])))
+                    if self.fcache and n == 24 and all(r is not None for _, r in got):
+                        self._day_to_cache(t0, [r for _, r in got])
                 with self._cv:
                     self.t_read += time.time() - tr
                     for w, r in got:

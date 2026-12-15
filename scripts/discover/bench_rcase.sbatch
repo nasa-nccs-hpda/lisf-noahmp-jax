@@ -5,6 +5,7 @@
 #   END_M END_D  end date (default 2008-10-11 = 10 days; END_M=12 END_D=1 is the full two months)
 #   EXEC_CACHE directory of the serialized chunk executable (LISJAX_EXEC_CACHE); first run saves, later runs load
 #   OUT_SHM=1 write the history files to /dev/shm (timing only; removed with the job); FT, WP: LISJAX_FORCING_THREADS, LISJAX_WRITE_PROCS
+#   FCACHE    directory of the per-day forcing cache (LISJAX_FORCING_CACHE): the first run fills it, later runs skip the GRIB decoding
 #   TAG       label of the result file
 # Submit with R_CASE, DISCOVER_WORK exported and VENV_REPO = a repository directory that has .venv:
 #   sbatch -A ilab -C rome scripts/discover/bench_rcase.sbatch
@@ -24,6 +25,7 @@ export LISJAX_FORCING_PROCS=${PROCS:-8} JAX_PLATFORMS=cuda
 [ -n "$FT" ] && export LISJAX_FORCING_THREADS=$FT
 [ -n "$WP" ] && export LISJAX_WRITE_PROCS=$WP
 [ -n "$EXEC_CACHE" ] && export LISJAX_EXEC_CACHE=$EXEC_CACHE
+[ -n "$FCACHE" ] && export LISJAX_FORCING_CACHE=$FCACHE
 [ -n "$CACHE_DIR" ] && { mkdir -p $CACHE_DIR; export JAX_COMPILATION_CACHE_DIR=$CACHE_DIR JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=1; }
 nvidia-smi dmon -s um -d 1 -o T > $J/gpu_$SLURM_JOB_ID.log 2>&1 &
 DMON=$!

@@ -196,11 +196,11 @@ def assemble(table, sm, cnt, last, mn, mx, static, special):
         ok = [cnt[k] > 0 for k in keys]
         flip = lambda a: a * f32(sg) if sg != 1.0 else a
         # only the windows this entry asks for are built (the values are the same as building all of them)
-        tav = lambda: [np.where(o, flip(sm[k] / np.maximum(cnt[k], f32(1.0))), UDEF).astype(f32) for k, o in zip(keys, ok)]
-        ins = lambda: [np.where(o, flip(last[k]), UDEF).astype(f32) for k, o in zip(keys, ok)]
-        acc = lambda: [np.where(o, flip(sm[k]), UDEF).astype(f32) for k, o in zip(keys, ok)]
-        lo = lambda: [np.where(o, flip(mn[k] if sg > 0 else mx[k]), UDEF).astype(f32) for k, o in zip(keys, ok)]
-        hi = lambda: [np.where(o, flip(mx[k] if sg > 0 else mn[k]), UDEF).astype(f32) for k, o in zip(keys, ok)]
+        tav = lambda: [np.where(o, flip(sm[k] / np.maximum(cnt[k], f32(1.0))), UDEF).astype(f32, copy=False) for k, o in zip(keys, ok)]
+        ins = lambda: [np.where(o, flip(last[k]), UDEF).astype(f32, copy=False) for k, o in zip(keys, ok)]
+        acc = lambda: [np.where(o, flip(sm[k]), UDEF).astype(f32, copy=False) for k, o in zip(keys, ok)]
+        lo = lambda: [np.where(o, flip(mn[k] if sg > 0 else mx[k]), UDEF).astype(f32, copy=False) for k, o in zip(keys, ok)]
+        hi = lambda: [np.where(o, flip(mx[k] if sg > 0 else mn[k]), UDEF).astype(f32, copy=False) for k, o in zip(keys, ok)]
         if e.timeavg == 0:
             add(f"{name}_inst", ins(), name, kind, lay)
         elif e.timeavg == 1:

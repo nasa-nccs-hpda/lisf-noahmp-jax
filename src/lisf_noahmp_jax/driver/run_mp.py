@@ -449,12 +449,9 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
             n = int(np.prod(shp)); out[i][k] = flat[o:o + n].reshape(shp); o += n
         return out
 
-    def finish_out(accs, rhmin, now):
-        """Device -> host copy of one chunk's windows (one batched transfer), then the history file of that interval."""
-        nonlocal sm_, cnt_, last_, mn_, mx_
-        t_a = time.time()
-        sm_, cnt_, last_, mn_, mx_ = fetch(accs)
-        t_b = time.time()
+    def emit(win, rhmin, now):
+        """Windows of one chunk (host arrays) -> fields of the table -> a history file handed to the writer processes. Runs in a small thread pool."""
+        sm_, cnt_, last_, mn_, mx_ = win
         special = {"RHMin": np.asarray(rhmin) * f32(100.0)}
         if nens > 1:
             em = lambda d: {k: ens_mean(v, nens) for k, v in d.items()}
@@ -465,14 +462,25 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         fields = otab.assemble(out_table, sm_, cnt_, last_, mn_, mx_, static_out, special)
         t_d = time.time()
         W.submit_fields(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
-        for k_, v_ in (("out_fetch", t_b - t_a), ("out_assemble", t_d - t_c), ("out_submit", time.time() - t_d)):
-            tm_[k_] = tm_.get(k_, 0.0) + v_                     # seconds in the output thread
+        for k_, v_ in (("out_assemble", t_d - t_c), ("out_submit", time.time() - t_d)):
+            tm_[k_] = tm_.get(k_, 0.0) + v_                     # seconds, summed over the threads
+
+    def finish_out(accs, rhmin, now):
+        """Device -> host copy of one chunk's windows (one transfer); the table fields and the file are made by the assembly threads."""
+        t_a = time.time()
+        win = fetch(accs)
+        tm_["out_fetch"] = tm_.get("out_fetch", 0.0) + time.time() - t_a
+        afut.append(aex.submit(emit, win, rhmin, now))
+        while len(afut) > 8:
+            afut.pop(0).result()
 
     sm_ = cnt_ = last_ = mn_ = mx_ = None
     sync = HY is not None or DA is not None          # routing and assimilation need this chunk's results before the next one
     pending = None
     oex = ThreadPoolExecutor(1)
+    aex = ThreadPoolExecutor(int(os.environ.get("LISJAX_ASSEMBLE_THREADS", "3")))
     ofut = []
+    afut = []
     for ci, c0 in enumerate(starts):
         t = time.time()
         times, rawK, tmK = get_forcing(ci)
@@ -534,6 +542,9 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     for fu in ofut:
         fu.result()
     oex.shutdown()
+    for fu in afut:
+        fu.result()
+    aex.shutdown()
     if fex is not None:
         fex.shutdown()
     W.close()

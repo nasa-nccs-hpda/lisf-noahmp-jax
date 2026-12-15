@@ -15,7 +15,7 @@
 #SBATCH --time=01:00:00
 #SBATCH --output=%x_%j.out
 PY=$VENV_REPO/.venv/bin/python; J=$DISCOVER_WORK/bench; OUT=$J/out_${TAG:-x}_$SLURM_JOB_ID; CFG=$J/cfg_$SLURM_JOB_ID
-[ "$OUT_SHM" = "1" ] && OUT=/dev/shm/out_${TAG:-x}_$SLURM_JOB_ID      # history files in node memory: timing without the file system, nothing left on disk
+[ "$OUT_SHM" = "1" ] && { OUT=/dev/shm/out_${TAG:-x}_$SLURM_JOB_ID; trap "rm -rf $OUT" EXIT; }      # history files in node memory: timing without the file system; removed when the job ends
 mkdir -p $OUT; cd ${SRC:-$VENV_REPO}
 echo "host: $(hostname) SRC=${SRC:-installed} CACHE_DIR=${CACHE_DIR:-none} PROCS=${PROCS:-8} TAG=${TAG}"; nvidia-smi -L
 [ -n "$SRC" ] && export PYTHONPATH=$SRC/src

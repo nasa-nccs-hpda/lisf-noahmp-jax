@@ -2902,3 +2902,8 @@ frh2o_mp = SoilWaterSupercoolKoren99
 philip_infil = SoilWaterInfilPhilip
 IrrigationInfilPhilip = SoilWaterInfilPhilip      # the Fortran IrrigationInfilPhilipMod is the same Philip infiltration, called for irrigation water
 canwater = CanopyHydrology      # the JAX canwater is CanopyHydrologyMod (the interception of CanopyWaterInterceptMod is in CanopyWaterIntercept, formerly inside precip_heat)
+
+# Shared implementations: the Fortran has a separate module for the canopy-top and for the bare-ground case, with the same iteration (Monin-Obukhov, option sfc = 1;
+# Chen97, sfc = 2); the port has one routine for both, called with the roughness and displacement of each case.
+ResistanceAboveCanopyMost = ResistanceBareGroundMost = sfcdif1
+ResistanceAboveCanopyChen97 = ResistanceBareGroundChen97 = sfcdif2

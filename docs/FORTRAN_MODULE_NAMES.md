@@ -35,6 +35,13 @@ plus `tests/test_fortran_modules.py` (the new chain against the frozen old routi
 (irrigation_*), `TileDrainageEquiDepth` (tile_equi_depth), `WaterMain` (water), `SoilWaterSupercoolKoren99` (frh2o_mp), `SoilWaterInfilPhilip` (philip_infil; also
 `IrrigationInfilPhilip`). The old names are aliases at the end of the file; tools and tests that use them keep working.
 
+## Shared routines (one JAX routine for two Fortran modules; not split on purpose)
+
+`sfcdif1` is the Monin-Obukhov iteration of both `ResistanceAboveCanopyMostMod` and `ResistanceBareGroundMostMod`; `sfcdif2` is the Chen97 iteration of `ResistanceAboveCanopyChen97Mod` and
+`ResistanceBareGroundChen97Mod`. The port calls each once for the canopy-top case and once for the bare-ground case with that case's roughness and displacement, and both were compared with
+the Fortran. Both Fortran names point at the one routine (`ResistanceAboveCanopyMost = ResistanceBareGroundMost = sfcdif1`; `ResistanceAboveCanopyChen97 = ResistanceBareGroundChen97 = sfcdif2`).
+Whether the Fortran's two copies are exactly the same computation was not checked line by line.
+
 ## Corrections to `PORT_INVENTORY.md` found while splitting
 
 - `canwater` is `CanopyHydrologyMod` alone; the inventory also lists `CanopyWaterInterceptMod` under it. The interception was inside `precip_heat`, which is why that routine is now two
@@ -43,7 +50,7 @@ plus `tests/test_fortran_modules.py` (the new chain against the frozen old routi
 
 ## Not done
 
-- Routines that stand for several Fortran modules and have not been split: `sfcdif1` (ResistanceAboveCanopyMost, ResistanceBareGroundMost), `sfcdif2` (Chen97), `vege_flux`,
+- Routines that stand for several Fortran modules and have not been split: `vege_flux`,
   `bare_flux` (ResistanceGroundEvaporation, SurfaceEnergyFluxVegetated/BareGround), `infil` (RunoffSurfaceBats, TopModelEqui, TopModelGrd, FreeDrain: the code is the FreeDrain one), `zwteq`, `runoff_dvic`, `soilwater`, `groundwater`,
   `tile_drainage`, `irrigation_prepare`, `carbon_nature`, `carbon_crop`, and the top-level `sflx_mp` (eight modules).
 - Fortran variable names. The routines use the short names of the older monolithic Noah-MP (`tg`, `tv`, `fsno`, `sneqv`); the 5.0 modules use long names (`TemperatureGrd`,

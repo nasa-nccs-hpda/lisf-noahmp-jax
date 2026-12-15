@@ -25,8 +25,12 @@ export LISJAX_FORCING_PROCS=${PROCS:-8} JAX_PLATFORMS=cuda
 [ -n "$WP" ] && export LISJAX_WRITE_PROCS=$WP
 [ -n "$EXEC_CACHE" ] && export LISJAX_EXEC_CACHE=$EXEC_CACHE
 [ -n "$CACHE_DIR" ] && { mkdir -p $CACHE_DIR; export JAX_COMPILATION_CACHE_DIR=$CACHE_DIR JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=1; }
+nvidia-smi dmon -s um -d 1 -o T > $J/gpu_$SLURM_JOB_ID.log 2>&1 &
+DMON=$!
 T0=$(date +%s.%N)
 $PY -m cProfile -o $J/prof_${TAG:-x}_$SLURM_JOB_ID.prof -m lisf_noahmp_jax.cli -C $R_CASE $CFG | grep -v "wrote history"
+kill $DMON 2>/dev/null
+awk '$1 ~ /^[0-9:]+$/ && $3+0>0 {n++; u+=$3; m+=$4} END {if (n) printf "GPU busy seconds %d, mean sm%% %.0f, mean mem%% %.0f (seconds with sm>0)\n", n, u/n, m/n}' $J/gpu_$SLURM_JOB_ID.log
 echo "WALL_S $(echo "$(date +%s.%N) - $T0" | bc)"
 echo "history files: $(ls $OUT/SURFACEMODEL/*/ | grep -c LIS_HIST)"; du -sh $OUT | sed "s/^/output size: /"
 $PY - <<PY2

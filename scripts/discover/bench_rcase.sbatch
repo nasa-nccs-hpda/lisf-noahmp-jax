@@ -30,7 +30,7 @@ export LISJAX_FORCING_PROCS=${PROCS:-8} JAX_PLATFORMS=cuda
 nvidia-smi dmon -s um -d 1 -o T > $J/gpu_$SLURM_JOB_ID.log 2>&1 &
 DMON=$!
 T0=$(date +%s.%N)
-$PY -m cProfile -o $J/prof_${TAG:-x}_$SLURM_JOB_ID.prof -m lisf_noahmp_jax.cli -C $R_CASE $CFG | grep -v "wrote history"
+$PY -m cProfile -o $J/prof_${TAG:-x}_$SLURM_JOB_ID.prof -m lisf_noahmp_jax.cli -C $R_CASE $CFG | grep -v "wrote history"; RC=${PIPESTATUS[0]}; echo "EXIT_CODE $RC"
 kill $DMON 2>/dev/null
 awk '$1 ~ /^[0-9:]+$/ && $3+0>0 {n++; u+=$3; m+=$4} END {if (n) printf "GPU busy seconds %d, mean sm%% %.0f, mean mem%% %.0f (seconds with sm>0)\n", n, u/n, m/n}' $J/gpu_$SLURM_JOB_ID.log
 echo "WALL_S $(echo "$(date +%s.%N) - $T0" | bc)"
@@ -39,3 +39,4 @@ $PY - <<PY2
 import pstats; p=pstats.Stats("$J/prof_${TAG:-x}_$SLURM_JOB_ID.prof"); p.sort_stats("cumulative").print_stats(28)
 p.sort_stats("tottime").print_stats(14)
 PY2
+exit ${RC:-0}

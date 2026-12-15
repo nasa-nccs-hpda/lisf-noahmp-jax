@@ -4,6 +4,7 @@ LISJAX_FORCING_PROCS=1 (the same switch as the parallel forcing reader; set it i
 synchronously instead."""
 import os
 import queue
+import threading
 import time
 
 import numpy as np
@@ -15,6 +16,7 @@ class AsyncWriter:
         self.ex = None
         n = int(os.environ.get("LISJAX_FORCING_PROCS", min(8, len(os.sched_getaffinity(0)))))
         self._slots = None; self.nw = 1; self.t_slotwait = 0.0
+        self._lock = threading.Lock()                          # submit_fields is called from several threads
         if n > 1:
             import multiprocessing as mp
             from concurrent.futures import ProcessPoolExecutor
@@ -35,14 +37,16 @@ class AsyncWriter:
                 a = np.ascontiguousarray(a, np.float32)
                 parts.append((total, a.size)); flat.append(a); total += a.size * 4
             meta.append((name, parts, layered, units, base))
-        if self._slots is None:
-            from multiprocessing import shared_memory
-            size = int(total * 1.25) + 4096
-            n = 2 * self.nw + 2
-            self._slots = [shared_memory.SharedMemory(create=True, size=size) for _ in range(n)]
-            self._free = queue.Queue()
-            for i in range(n):
-                self._free.put(i)
+        with self._lock:
+            if self._slots is None:
+                from multiprocessing import shared_memory
+                size = int(total * 1.25) + 4096
+                n = 2 * self.nw + 2
+                slots = [shared_memory.SharedMemory(create=True, size=size) for _ in range(n)]
+                self._free = queue.Queue()
+                for i in range(n):
+                    self._free.put(i)
+                self._slots = slots
         if total > self._slots[0].size:
             return self.submit(fn, path, grid, label, fields)
         t_w = time.time()
@@ -55,8 +59,9 @@ class AsyncWriter:
             o += a.size * 4
         fut = self.ex.submit(_write_shm, fn, path, grid, label, meta, self._slots[i].name)
         fut.add_done_callback(lambda _f, i=i: self._free.put(i))
-        self.futs.append(fut)
-        self.futs = [f for f in self.futs if not f.done() or f.result() is not None]
+        with self._lock:
+            self.futs.append(fut)
+            self.futs = [f for f in self.futs if not f.done() or f.result() is not None]
 
     def submit(self, fn, *args):
         """fn must be a module-level function and args picklable."""

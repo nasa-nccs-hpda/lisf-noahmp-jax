@@ -90,3 +90,28 @@ def test_shared_memory_writer_equals_direct_write(tmp_path, monkeypatch):
             assert sorted(a.variables) == sorted(b.variables)
             for v in a.variables:
                 assert np.array(a[v][:]).tobytes() == np.array(b[v][:]).tobytes(), v
+
+
+def test_shared_memory_writer_from_several_threads(tmp_path, monkeypatch):
+    """submit_fields is called from several assembly threads at once: every file is written, none lost to a race in the slot set-up."""
+    import datetime as dt
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    import netCDF4 as nc
+    from lisf_noahmp_jax.driver import run_mp
+    from lisf_noahmp_jax.driver.asyncout import AsyncWriter
+    nr, ncol, n = 20, 30, 300
+    rng = np.random.default_rng(11)
+    cells = rng.choice(nr * ncol, n, replace=False); rows, cols = np.divmod(cells, ncol)
+    S = SimpleNamespace(nr=nr, nc=ncol, rows=rows, cols=cols, glat1d=np.linspace(25, 30, nr).astype(f32),
+                        glon1d=np.linspace(-100, -90, ncol).astype(f32), sldpth=np.array([.1, .3, .6, 1.], f32))
+    fields = [(f"V{i}_inst", rng.random(n).astype(f32), False, ("u", "s", "l"), f"V{i}") for i in range(5)]
+    monkeypatch.setenv("LISJAX_FORCING_PROCS", "4"); monkeypatch.setenv("LISJAX_WRITE_PROCS", "2")
+    W = AsyncWriter()
+    label = dt.datetime(2008, 10, 1, 1)
+    with ThreadPoolExecutor(6) as ex:
+        list(ex.map(lambda k: W.submit_fields(run_mp.write_hist, str(tmp_path / f"t{k}.nc"), S, label, fields), range(24)))
+    W.close()
+    for k in range(24):
+        with nc.Dataset(tmp_path / f"t{k}.nc") as d:
+            assert np.array(d["V3_inst"][:]).shape == (nr, ncol)

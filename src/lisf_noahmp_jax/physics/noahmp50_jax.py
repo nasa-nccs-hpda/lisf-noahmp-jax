@@ -714,7 +714,7 @@ def ResistanceLeafToGround(P, it, vai, rhoair, hg, tah, zpd, z0mg, z0hg, hcan, u
     return rahg, rahg, rb, fhg
 
 
-def frh2o_mp(P, k, tkelv, smc, sh2o):
+def SoilWaterSupercoolKoren99(P, k, tkelv, smc, sh2o):
     """Noah-MP FRH2O (Flerchinger, supercooled liquid water; OPT_FRZ = 2): Noah-MP constants GRAV, HFUS, TFRZ."""
     ck, blim, error = 8.0, 5.5, 0.005
     bx = W(P["BEXP"][k] > blim, blim, P["BEXP"][k])
@@ -1126,7 +1126,7 @@ def SoilSnowWaterPhaseChange(P, o, isnow, dt, fact, dz, hcpct, stc, snice, snliq
             sc = P["SMCMAX"][k] * jnp.power(smp / P["PSISAT"][k], -1. / P["BEXP"][k])
             supercool[p] = W(cold, sc * dz[p] * 1000., 0.)
         else:
-            supercool[p] = frh2o_mp(P, k, stc[p], smc[k], sh2o[k]) * dz[p] * 1000.
+            supercool[p] = SoilWaterSupercoolKoren99(P, k, stc[p], smc[k], sh2o[k]) * dz[p] * 1000.
     imelt = [None] * NL
     for p in range(NL):
         im = jnp.int32(0)
@@ -1862,7 +1862,7 @@ def runoff_dvic(P, o, smc, sice0, zsoil, qin, ts, acc):
     return r, qin - r, acc_new
 
 
-def philip_infil(P, ts, sh2o1, smc1, sice):
+def SoilWaterInfilPhilip(P, ts, sh2o1, smc1, sice):
     """IrrigationInfilPhilip: surface infiltration rate [m/s] of the first soil layer (SoilDiffusivityConductivityOpt2)."""
     sicemax = f32(0.)
     for k in range(NSOIL):
@@ -1929,7 +1929,7 @@ def irrigation_prepare(P, o, x, rain, fveg, lai, sh2o, cropland):
 
 def IrrigationSprinkler(P, dt, ir, sfctmp, uu, vv, eair, sh2o1, smc1, sice):
     """IrrigationSprinkler: returns the new amount, the rain added [mm/s], the latent heat [W/m2] and the evaporation [mm/s]."""
-    inf = philip_infil(P, dt, sh2o1, smc1, sice)
+    inf = SoilWaterInfilPhilip(P, dt, sh2o1, smc1, sice)
     rate_tmp = P["SPRIR_RATE"] * (1.0 / 1000.0) * dt / 3600.0
     rate = jnp.fmin(jnp.fmin(inf * dt, ir["amt_s"]), rate_tmp)
     wind = jnp.sqrt(uu ** 2.0 + vv ** 2.0)
@@ -1949,7 +1949,7 @@ def IrrigationSprinkler(P, dt, ir, sfctmp, uu, vv, eair, sh2o1, smc1, sice):
 
 
 def IrrigationMicro(P, dt, ir, zsoil, sh2o, smc1, sice):
-    inf = philip_infil(P, dt, sh2o[0], smc1, sice)
+    inf = SoilWaterInfilPhilip(P, dt, sh2o[0], smc1, sice)
     rate_tmp = P["MICIR_RATE"] * (1.0 / 1000.0) * dt / 3600.0
     rate = jnp.fmin(jnp.fmin(0.5 * inf * dt, ir["amt_m"]), rate_tmp)
     rate = rate * ir["fm"]
@@ -1960,7 +1960,7 @@ def IrrigationMicro(P, dt, ir, zsoil, sh2o, smc1, sice):
 
 
 def IrrigationFlood(P, dt, ir, sh2o1, smc1, sice):
-    inf = philip_infil(P, dt, sh2o1, smc1, sice)
+    inf = SoilWaterInfilPhilip(P, dt, sh2o1, smc1, sice)
     rate = inf * dt * P["FIRTFAC"]
     rate = rate * ir["ff"]
     full = rate >= ir["amt_f"]
@@ -2858,3 +2858,6 @@ runoff_xaj = RunoffSurfaceXinAnJiang
 tile_equi_depth = TileDrainageEquiDepth
 twostream = CanopyRadiationTwoStream
 water = WaterMain
+frh2o_mp = SoilWaterSupercoolKoren99
+philip_infil = SoilWaterInfilPhilip
+IrrigationInfilPhilip = SoilWaterInfilPhilip      # the Fortran IrrigationInfilPhilipMod is the same Philip infiltration, called for irrigation water

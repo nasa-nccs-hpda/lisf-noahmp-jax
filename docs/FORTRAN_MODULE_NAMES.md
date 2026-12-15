@@ -22,10 +22,12 @@ plus `tests/test_fortran_modules.py` (the new chain against the frozen old routi
 | SoilSnowThermalDiffusionMod | `SoilSnowThermalDiffusion` | inside `tsnosoi` |
 | SoilSnowTemperatureSolverMod | `SoilSnowTemperatureSolver` | inside `tsnosoi` |
 | SoilSnowTemperatureMainMod | `SoilSnowTemperatureMain` | `tsnosoi` |
+| CanopyWaterInterceptMod | `CanopyWaterIntercept` | inside `precip_heat` |
+| PrecipitationHeatAdvectMod | `PrecipitationHeatAdvect` | inside `precip_heat` (`precip_heat` stays as the function that calls both and forms the totals the driver uses) |
 
 ## Done: renamed (the JAX routine is exactly one Fortran module)
 
-`VaporPressureSaturation` (esat), `HumiditySaturation` (calhum), `AtmosForcing` (atm), `PhenologyMain` (phenology), `PrecipitationHeatAdvect` (precip_heat),
+`VaporPressureSaturation` (esat), `HumiditySaturation` (calhum), `AtmosForcing` (atm), `PhenologyMain` (phenology), `CanopyHydrology` (canwater),
 `CanopyRadiationTwoStream` (twostream), `SurfaceRadiation` (radiation), `ResistanceLeafToGround` (ragrb), `ResistanceCanopyStomataJarvis` (canres),
 `ResistanceCanopyStomataBallBerry` (stomata), `MatrixSolverTriDiagonal` (rosr12), `SoilSnowWaterPhaseChange` (phasechange), `SnowLayerWaterCombo` (combo),
 `SnowLayerCombine` (combine), `SnowLayerDivide` (divide), `SnowpackCompaction` (compact), `SnowfallBelowCanopy` (snowfall), `SnowpackHydrology` (snowh2o),
@@ -33,11 +35,16 @@ plus `tests/test_fortran_modules.py` (the new chain against the frozen old routi
 (irrigation_*), `TileDrainageEquiDepth` (tile_equi_depth), `WaterMain` (water), `SoilWaterSupercoolKoren99` (frh2o_mp), `SoilWaterInfilPhilip` (philip_infil; also
 `IrrigationInfilPhilip`). The old names are aliases at the end of the file; tools and tests that use them keep working.
 
+## Corrections to `PORT_INVENTORY.md` found while splitting
+
+- `canwater` is `CanopyHydrologyMod` alone; the inventory also lists `CanopyWaterInterceptMod` under it. The interception was inside `precip_heat`, which is why that routine is now two
+  (`CanopyWaterIntercept`, `PrecipitationHeatAdvect`). A first version of this change named the combined routine `PrecipitationHeatAdvect` as if it were one module; that was wrong and is fixed.
+- `tools/inventory/port_inventory.py` maps JAX names to modules by the old names; the old names are aliases (assignments, not `def`s), so it will report them as missing until it is updated.
+
 ## Not done
 
 - Routines that stand for several Fortran modules and have not been split: `sfcdif1` (ResistanceAboveCanopyMost, ResistanceBareGroundMost), `sfcdif2` (Chen97), `vege_flux`,
-  `bare_flux` (ResistanceGroundEvaporation, SurfaceEnergyFluxVegetated/BareGround), `canwater` (CanopyHydrology,
-  CanopyWaterIntercept), `infil` (RunoffSurfaceBats, TopModelEqui, TopModelGrd, FreeDrain: the code is the FreeDrain one), `zwteq`, `runoff_dvic`, `soilwater`, `groundwater`,
+  `bare_flux` (ResistanceGroundEvaporation, SurfaceEnergyFluxVegetated/BareGround), `infil` (RunoffSurfaceBats, TopModelEqui, TopModelGrd, FreeDrain: the code is the FreeDrain one), `zwteq`, `runoff_dvic`, `soilwater`, `groundwater`,
   `tile_drainage`, `irrigation_prepare`, `carbon_nature`, `carbon_crop`, and the top-level `sflx_mp` (eight modules).
 - Fortran variable names. The routines use the short names of the older monolithic Noah-MP (`tg`, `tv`, `fsno`, `sneqv`); the 5.0 modules use long names (`TemperatureGrd`,
   `SnowWaterEquiv`). The docstrings of the split routines give the correspondence for their arguments; the renaming itself is not done.

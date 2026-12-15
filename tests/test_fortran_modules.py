@@ -96,3 +96,27 @@ def test_split_soil_snow_temperature_is_bitwise_identical(tbot, stc_opt):
     assert np.isfinite(old).all(), "the synthetic inputs must give finite outputs"
     assert new.tobytes() == old.tobytes()
     assert nm.tsnosoi is nm.SoilSnowTemperatureMain
+
+
+def test_split_canopy_interception_and_heat_advection_is_bitwise_identical():
+    import legacy_precip as lp
+    n = 4000; r = np.random.default_rng(555)
+    u = lambda lo, hi: r.uniform(lo, hi, n).astype(F32)
+    P = dict(CH2OP=np.full(n, 0.1, F32))
+    x = dict(uu=u(-10, 10), vv=u(-10, 10), elai=np.where(r.random(n) < 0.2, 0, u(0, 6)).astype(F32), esai=u(0, 1), fveg=u(0, 1), bdfall=u(50, 200),
+             rain=np.where(r.random(n) < 0.5, 0, u(0, 3e-3)).astype(F32), snow=np.where(r.random(n) < 0.5, 0, u(0, 3e-3)).astype(F32), fp=u(0, 1),
+             canliq=u(0, 1), canice=np.where(r.random(n) < 0.3, 0, u(0, 3)).astype(F32), tv=u(250, 295), sfctmp=u(250, 295), tg=u(250, 295))
+    x["fveg"] = np.where(r.random(n) < 0.1, 0, np.where(r.random(n) < 0.1, 1, x["fveg"])).astype(F32)
+
+    def run(f):
+        def one(P_, x_):
+            d = f(P_, 4.0, 1800.0, x_["uu"], x_["vv"], x_["elai"], x_["esai"], x_["fveg"], x_["bdfall"], x_["rain"], x_["snow"], x_["fp"], x_["canliq"], x_["canice"],
+                  x_["tv"], x_["sfctmp"], x_["tg"])
+            return jnp.stack([d[k] for k in sorted(d)])
+        return np.asarray(jax.jit(jax.vmap(one))({k: jnp.asarray(v) for k, v in P.items()}, {k: jnp.asarray(v) for k, v in x.items()}))
+    new, old = run(nm.precip_heat), run(lp.precip_heat_before_split)
+    assert np.isfinite(old).all()
+    assert new.tobytes() == old.tobytes()
+    for fn in ("CanopyWaterIntercept", "PrecipitationHeatAdvect", "CanopyHydrology"):
+        assert callable(getattr(nm, fn))
+    assert nm.canwater is nm.CanopyHydrology

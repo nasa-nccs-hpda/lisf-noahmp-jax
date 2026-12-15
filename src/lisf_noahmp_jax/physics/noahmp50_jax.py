@@ -187,7 +187,12 @@ def PhenologyMain(P, o, vegtyp, snowh, tv, lat, yearlen, julian, lai, sai, pgs=N
     return lai, sai, elai, esai, igs
 
 
-def PrecipitationHeatAdvect(P, vegtyp, dt, uu, vv, elai, esai, fveg, bdfall, rain, snow, fp, canliq, canice, tv, sfctmp, tg):
+def CanopyWaterIntercept(P, dt, uu, vv, elai, esai, fveg, bdfall, rain, snow, fp, canliq, canice, tv):
+    """Fortran CanopyWaterInterceptMod: interception of rain and snowfall by the canopy, drip and throughfall, the new canopy liquid and ice, the wetted fraction and the total.
+    Returns dict(qdripr, qthror, qdrips, qthros, canliq, canice, fwet, cmc) = (DripCanopyRain, ThroughfallRain, DripCanopySnow, ThroughfallSnow, CanopyLiqWater,
+    CanopyIce, CanopyWetFrac, CanopyTotalWater). Names: dt = MainTimeStep, uu, vv = WindEastwardRefHeight, WindNorthwardRefHeight, elai, esai = LeafAreaIndEff, StemAreaIndEff,
+    fveg = VegFrac, bdfall = SnowfallDensity, rain, snow = RainfallRefHeight, SnowfallRefHeight, fp = PrecipAreaFrac, tv = TemperatureCanopy; P["CH2OP"] = CanopyLiqHoldCap.
+    (Before 2026-12 this and PrecipitationHeatAdvect were one function, `precip_heat`.)"""
     maxliq = fveg * P["CH2OP"] * (elai + esai)         # 4.1/5.0: canopy capacities are scaled by the vegetation fraction
     vai = elai + esai
     has = vai > 0.
@@ -204,9 +209,6 @@ def PrecipitationHeatAdvect(P, vegtyp, dt, uu, vv, elai, esai, fveg, bdfall, rai
     qdripr = W(has, qdripr, qdripr_b)
     qthror = W(has, qthror, rain)
     canliq = W(has, canliq_a, canliq_b)
-    pah_ac = fveg * rain * (CWAT / 1000.0) * (sfctmp - tv)
-    pah_cg = qdripr * (CWAT / 1000.0) * (tv - tg)
-    pah_ag = qthror * (CWAT / 1000.0) * (sfctmp - tg)
     maxsno = fveg * 6.6 * (0.27 + 46. / bdfall) * (elai + esai)
     qints = fveg * snow * fp
     qints = jnp.fmin(qints, (maxsno - canice) / dt * (1. - jnp.exp(-snow * dt / jnp.fmax(maxsno, 1e-30))))
@@ -228,6 +230,16 @@ def PrecipitationHeatAdvect(P, vegtyp, dt, uu, vv, elai, esai, fveg, bdfall, rai
              jnp.fmax(0., canliq) / jnp.fmax(maxliq, 1.e-06))
     fwet = jnp.power(jnp.fmin(fwet, 1.), 0.667)
     cmc = canliq + canice
+    return dict(qdripr=qdripr, qthror=qthror, qdrips=qdrips, qthros=qthros, canliq=canliq, canice=canice, fwet=fwet, cmc=cmc)
+
+
+def PrecipitationHeatAdvect(fveg, rain, snow, sfctmp, tv, tg, qdripr, qthror, qdrips, qthros):
+    """Fortran PrecipitationHeatAdvectMod: heat advected to the canopy, the ground below the canopy and the bare ground by rain and snow, per area of each, limited to
+    +-20 W/m2. Returns (pahv, pahg, pahb) = (HeatPrecipAdvCanopy, HeatPrecipAdvVegGrd, HeatPrecipAdvBareGrd). Names: sfctmp = TemperatureAirRefHeight, tv = TemperatureCanopy,
+    tg = TemperatureGrd; qdripr, qthror, qdrips, qthros as returned by CanopyWaterIntercept; CWAT, CICE = ConstHeatCapacWater, ConstHeatCapacIce."""
+    pah_ac = fveg * rain * (CWAT / 1000.0) * (sfctmp - tv)
+    pah_cg = qdripr * (CWAT / 1000.0) * (tv - tg)
+    pah_ag = qthror * (CWAT / 1000.0) * (sfctmp - tg)
     pah_ac = pah_ac + fveg * snow * (CICE / 1000.0) * (sfctmp - tv)
     pah_cg = pah_cg + qdrips * (CICE / 1000.0) * (tv - tg)
     pah_ag = pah_ag + qthros * (CICE / 1000.0) * (sfctmp - tg)
@@ -242,10 +254,17 @@ def PrecipitationHeatAdvect(P, vegtyp, dt, uu, vv, elai, esai, fveg, bdfall, rai
     pahv = jnp.fmin(jnp.fmax(pahv2, -20.0), 20.0)
     pahg = jnp.fmin(jnp.fmax(pahg2, -20.0), 20.0)
     pahb = jnp.fmin(jnp.fmax(pahb2, -20.0), 20.0)
-    qrain = qdripr + qthror
-    qsnow = qdrips + qthros
+    return pahv, pahg, pahb
+
+
+def precip_heat(P, vegtyp, dt, uu, vv, elai, esai, fveg, bdfall, rain, snow, fp, canliq, canice, tv, sfctmp, tg):
+    """CanopyWaterIntercept, then PrecipitationHeatAdvect, with the totals the driver uses (this combination is not a Fortran module; it was the one function `precip_heat`)."""
+    I = CanopyWaterIntercept(P, dt, uu, vv, elai, esai, fveg, bdfall, rain, snow, fp, canliq, canice, tv)
+    pahv, pahg, pahb = PrecipitationHeatAdvect(fveg, rain, snow, sfctmp, tv, tg, I["qdripr"], I["qthror"], I["qdrips"], I["qthros"])
+    qrain = I["qdripr"] + I["qthror"]
+    qsnow = I["qdrips"] + I["qthros"]
     snowhin = qsnow / bdfall
-    return dict(canliq=canliq, canice=canice, fwet=fwet, cmc=cmc, pahv=pahv, pahg=pahg, pahb=pahb, qrain=qrain,
+    return dict(canliq=I["canliq"], canice=I["canice"], fwet=I["fwet"], cmc=I["cmc"], pahv=pahv, pahg=pahg, pahb=pahb, qrain=qrain,
                 qsnow=qsnow, snowhin=snowhin)
 
 
@@ -1469,7 +1488,7 @@ def SnowpackCompaction(P, dt, isnow, stc, snice, snliq, imelt, ficeold, dz):
 
 
 # ----------------------------------------------------------------------------------------------
-def canwater(P, dt, fcev, fctr, elai, esai, bdfall, frozen_canopy, canliq, canice, tv, fwet, fveg):
+def CanopyHydrology(P, dt, fcev, fctr, elai, esai, bdfall, frozen_canopy, canliq, canice, tv, fwet, fveg):
     maxliq = fveg * P["CH2OP"] * (elai + esai)
     fr = frozen_canopy
     etran = W(fr, jnp.fmax(fctr / HSUB, 0.), jnp.fmax(fctr / HVAP, 0.))
@@ -2372,7 +2391,7 @@ def WaterMain(P, o, dt, zsoil, qvap, qdew, fcev, fctr, bdfall, frozen_canopy, fr
           ponding, elai, esai, btrani, ficeold, imelt, sfctmp, isnow, canliq, canice, tv, snowh, sneqv, snice, snliq,
           stc, zsnso, sh2o, smc, sice, zwt, wa, wt, dzsnso, wslake, fwet, rivsto, fldsto, fldfrc, fveg, td=None, ir=None, cropland=None):
     """returns dict of updated water state and fluxes"""
-    canliq, canice, tv, fwet, cmc, ecan, etran = canwater(P, dt, fcev, fctr, elai, esai, bdfall, frozen_canopy,
+    canliq, canice, tv, fwet, cmc, ecan, etran = CanopyHydrology(P, dt, fcev, fctr, elai, esai, bdfall, frozen_canopy,
                                                          canliq, canice, tv, fwet, fveg)
     has = sneqv > 0.
     qsnsub = W(has, jnp.fmin(qvap, sneqv / dt), 0.)
@@ -2649,7 +2668,7 @@ def sflx_mp(P, x, o):
         ir = dict(ir, amt_s=W(spr_on, amt_s, ir["amt_s"]))
         A = dict(A, rain=A["rain"] + W(spr_on, add_rain, 0.0))
         heat_irri = W(spr_on, hl, 0.0); evap_irri = W(spr_on, ev, 0.0)
-    PH = PrecipitationHeatAdvect(P, x["VEGTYP"], dt, uu, vv, elai, esai, fveg, A["bdfall"], A["rain"], A["snow"], A["fp"],
+    PH = precip_heat(P, x["VEGTYP"], dt, uu, vv, elai, esai, fveg, A["bdfall"], A["rain"], A["snow"], A["fp"],
                      x["CANLIQ"], x["CANICE"], x["TV"], sfctmp, x["TG"])
     canliq, canice, fwet = PH["canliq"], PH["canice"], PH["fwet"]
     qsnow = PH["qsnow"]
@@ -2865,7 +2884,6 @@ esat = VaporPressureSaturation
 irrigation_flood = IrrigationFlood
 irrigation_micro = IrrigationMicro
 phasechange = SoilSnowWaterPhaseChange
-precip_heat = PrecipitationHeatAdvect
 radiation = SurfaceRadiation
 ragrb = ResistanceLeafToGround
 rosr12 = MatrixSolverTriDiagonal
@@ -2883,3 +2901,4 @@ water = WaterMain
 frh2o_mp = SoilWaterSupercoolKoren99
 philip_infil = SoilWaterInfilPhilip
 IrrigationInfilPhilip = SoilWaterInfilPhilip      # the Fortran IrrigationInfilPhilipMod is the same Philip infiltration, called for irrigation water
+canwater = CanopyHydrology      # the JAX canwater is CanopyHydrologyMod (the interception of CanopyWaterInterceptMod is in CanopyWaterIntercept, formerly inside precip_heat)

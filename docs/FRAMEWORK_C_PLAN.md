@@ -30,3 +30,15 @@ Out of scope for the first version, refused with a clear message: `budget-biline
 
 ## Items 2 and 3
 Their tests are set when they are reached: same two-level structure (inputs against the Fortran's recorded inputs, then outputs).
+
+## Status (end of 2026-12-15)
+
+| # | Item | State | Evidence |
+|---|---|---|---|
+| 1 | ERA5 forcing (bilinear) | **Ported and compared.** SGP, 2 days: Tair, Qair (as handed to Noah-MP), LWdown, winds, PSurf, Rainf bit-identical to LIS 7.8 on 118,272 calls; SWdown 99.42% bitwise by default and 100% with `LISJAX_LIBM_TRIG=1`; the seven forcing variables in the history files are 100% bitwise | `docs/reports/ERA5_FORCING_20261215.md` |
+| 2 | GDAS forcing | **Blocked.** Both LIS readers (`gdas`, `gdasT1534`) read GRIB only (`USE_GRIBAPI`); the pinned Fortran build has `#undef USE_GRIBAPI` and no ecCodes in `lisf_deps`, so there is no reference to compare with. Needs a GRIB-enabled LIS build (ecCodes) first | `lis/metforcing/gdas*/read_*.F90`, `lisf_stock/lis/make/LIS_misc.h` |
+| 3 | LDT parameters for 5.0 | **Mostly done.** The 5.0 LDT configuration of the SGP case differs from the already-ported 4.0.1 one only in the output name and the model name; with the model check relaxed the Python code gives 22 of 24 variables bit-identical to LDT's file, SLOPE and ASPECT within 3.7e-7 relative (as documented earlier). Now in the package (`lisf_noahmp_jax.ldt`, `lisf-noahmp-jax-ldt`). Not ported: the optional crop, irrigation, LAI and tile-drainage files of a 5.0 setup (separate LDT runs), other landcover or soil sources, `fill` options | `docs/reports/LDT_NOAHMP5_20261215.md` |
+| 4 | Other forcing readers | **Surveyed, none started.** NetCDF-only readers (no GRIB): `geos_it`, `geos5fcst`, `gddp`, `princeton`, `gswp2`, `nldas-2.0` (done), `era5` (done), `merra2` (done). Data on Discover for Princeton, NEX-GDDP-CMIP6, GSWP2 (`MET_FORCING`); no GEOS-IT archive found there. GRIB readers (GFS, NAM, ECMWF, GEFS, NARR, ...) are blocked like GDAS | survey of `lis/metforcing/*` |
+| 5, 6 | Assimilation other than the soil-moisture EnKF; parameter estimation | **Blocked** (no Noah-MP 5.0 registration in LIS 7.8, so no reference) | unchanged |
+
+Return to scope A next (instruction of 2026-12-15): the four option modules the recorded data cannot discriminate (Koren99, Green-Ampt, Smith-Parlange, sprinkler), then irrigation, EnKF reference and groundwater MMF as far as inputs allow.

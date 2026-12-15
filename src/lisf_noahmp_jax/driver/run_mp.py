@@ -452,15 +452,21 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     def finish_out(accs, rhmin, now):
         """Device -> host copy of one chunk's windows (one batched transfer), then the history file of that interval."""
         nonlocal sm_, cnt_, last_, mn_, mx_
+        t_a = time.time()
         sm_, cnt_, last_, mn_, mx_ = fetch(accs)
+        t_b = time.time()
         special = {"RHMin": np.asarray(rhmin) * f32(100.0)}
         if nens > 1:
             em = lambda d: {k: ens_mean(v, nens) for k, v in d.items()}
             sm_, cnt_, last_, mn_, mx_ = em(sm_), em(cnt_), em(last_), em(mn_), em(mx_)
             special = em(special)
         d = f"{out_dir}/SURFACEMODEL/{now:%Y%m}"; os.makedirs(d, exist_ok=True)
+        t_c = time.time()
         fields = otab.assemble(out_table, sm_, cnt_, last_, mn_, mx_, static_out, special)
+        t_d = time.time()
         W.submit_fields(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
+        for k_, v_ in (("out_fetch", t_b - t_a), ("out_assemble", t_d - t_c), ("out_submit", time.time() - t_d)):
+            tm_[k_] = tm_.get(k_, 0.0) + v_                     # seconds in the output thread
 
     sm_ = cnt_ = last_ = mn_ = mx_ = None
     sync = HY is not None or DA is not None          # routing and assimilation need this chunk's results before the next one
@@ -534,6 +540,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
     tm_["output"] += time.time() - t
     if restart_out:
         write_restart(restart_out, S, st, end)
+    tm_["out_slotwait"] = getattr(W, "t_slotwait", 0.0)
     tm_["forcing_read"] = getattr(F, "t_read", 0.0); tm_["forcing_lockwait"] = getattr(F, "t_lockwait", 0.0)
     tm_["total"] = time.time() - t_all
     if timing is not None:

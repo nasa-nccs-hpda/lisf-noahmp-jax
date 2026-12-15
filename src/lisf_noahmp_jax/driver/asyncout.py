@@ -4,6 +4,7 @@ LISJAX_FORCING_PROCS=1 (the same switch as the parallel forcing reader; set it i
 synchronously instead."""
 import os
 import queue
+import time
 
 import numpy as np
 
@@ -13,7 +14,7 @@ class AsyncWriter:
         self.futs = []
         self.ex = None
         n = int(os.environ.get("LISJAX_FORCING_PROCS", min(8, len(os.sched_getaffinity(0)))))
-        self._slots = None; self.nw = 1
+        self._slots = None; self.nw = 1; self.t_slotwait = 0.0
         if n > 1:
             import multiprocessing as mp
             from concurrent.futures import ProcessPoolExecutor
@@ -44,7 +45,9 @@ class AsyncWriter:
                 self._free.put(i)
         if total > self._slots[0].size:
             return self.submit(fn, path, grid, label, fields)
+        t_w = time.time()
         i = self._free.get()                                  # blocks while every slot is being written: the writers set the pace
+        self.t_slotwait += time.time() - t_w
         buf = self._slots[i].buf
         o = 0
         for a in flat:
@@ -83,12 +86,8 @@ def _write_shm(fn, path, grid, label, meta, shm_name):
     """Worker side of submit_fields: views of the shared slot as the field arrays, then fn(path, grid, label, fields)."""
     sh = _ATT.get(shm_name)
     if sh is None:
-        from multiprocessing import shared_memory, resource_tracker
-        sh = shared_memory.SharedMemory(name=shm_name)
-        try:
-            resource_tracker.unregister(sh._name, "shared_memory")      # the creating process owns and unlinks it
-        except Exception:
-            pass
+        from multiprocessing import shared_memory
+        sh = shared_memory.SharedMemory(name=shm_name)            # the creating process owns and unlinks it
         _ATT[shm_name] = sh
     fields = []
     for name, parts, layered, units, base in meta:

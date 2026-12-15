@@ -2,7 +2,7 @@
 # Benchmark of the developer's experiment, one A100, with a profile of the main process. Same config as r_case_a100.sbatch, shortened.
 #   SRC       directory holding src/ of the code under test (default: the environment's installed package)
 #   CACHE_DIR JAX compilation cache (empty directory = cold run, filled one = warm run)
-#   END_D     last day (default 2008-10-11 = 10 days)
+#   END_M END_D  end date (default 2008-10-11 = 10 days; END_M=12 END_D=1 is the full two months)
 #   EXEC_CACHE directory of the serialized chunk executable (LISJAX_EXEC_CACHE); first run saves, later runs load
 #   TAG       label of the result file
 # Submit with R_CASE, DISCOVER_WORK exported and VENV_REPO = a repository directory that has .venv:
@@ -17,7 +17,7 @@ PY=$VENV_REPO/.venv/bin/python; J=$DISCOVER_WORK/bench; OUT=$J/out_${TAG:-x}_$SL
 mkdir -p $OUT; cd ${SRC:-$VENV_REPO}
 echo "host: $(hostname) SRC=${SRC:-installed} CACHE_DIR=${CACHE_DIR:-none} PROCS=${PROCS:-8} TAG=${TAG}"; nvidia-smi -L
 [ -n "$SRC" ] && export PYTHONPATH=$SRC/src
-$PY $VENV_REPO/scripts/discover/mkcfg.py $R_CASE/${R_CFG:-lis.config.nldas2.Basic.OL} $CFG 2008 10 ${END_D:-11} $OUT
+$PY $VENV_REPO/scripts/discover/mkcfg.py $R_CASE/${R_CFG:-lis.config.nldas2.Basic.OL} $CFG 2008 ${END_M:-10} ${END_D:-11} $OUT
 export LISJAX_FORCING_PROCS=${PROCS:-8} JAX_PLATFORMS=cuda
 [ -n "$EXEC_CACHE" ] && export LISJAX_EXEC_CACHE=$EXEC_CACHE
 [ -n "$CACHE_DIR" ] && { mkdir -p $CACHE_DIR; export JAX_COMPILATION_CACHE_DIR=$CACHE_DIR JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS=1; }

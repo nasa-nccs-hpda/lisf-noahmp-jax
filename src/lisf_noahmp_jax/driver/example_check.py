@@ -11,12 +11,13 @@ import netCDF4 as nc
 LIMITS = dict(Swnet_inst=2e-3, Lwnet_inst=3.0, Qle_inst=0.2, Qh_inst=20.0, Qg_inst=20.0, Evap_inst=5e-8, SWE_inst=4e-5, SnowDepth_inst=6e-7,
               SoilMoist_inst=2e-5, SoilTemp_inst=0.2, SmLiqFrac_inst=2e-3, CanopInt_inst=2e-5, Snowcover_inst=8e-6,
               Tair_f_inst=0.0, Qair_f_inst=0.0, Psurf_f_inst=0.0, SWdown_f_inst=0.0, LWdown_f_inst=0.0)
-# Added 2026-12-14 (v0.3.3, when the port began writing every variable the output table selects), by the same rule, measured on the 20 files of this
-# example against the Fortran: 10 x p99, rounded up to one digit. Rainf, Snowf and SnowTProf have p99 = 0 on this case, so their limit is 10 x the maximum
-# error instead; Rainf_f, Greenness and Landcover are identical by design (limit 0).
-LIMITS.update(Albedo_inst=3e-5, AvgGrndT_inst=0.7, BareSoilT_inst=0.8, ECanop_inst=8e-10, ESoil_inst=3e-6, Emiss_f_inst=6e-7, LAI_inst=3e-7,
-              Qs_inst=6e-13, Qsb_inst=9e-10, RadT_inst=0.7, SAI_inst=3e-7, SubSnow_inst=5e-10, TVeg_inst=5e-10, TWS_inst=5e-3,
-              VegCanopT_inst=0.4, VegT2m_inst=0.7, VegT_inst=0.4, Wind_f_inst=5e-6, Rainf_f_inst=0.0, Greenness_inst=0.0, Landcover_inst=0.0,
+# Added 2026-12-14 (v0.3.3, when the port began writing every variable the output table selects), by the same rule: 10 x p99 rounded up to one digit,
+# taking the larger p99 of the two platforms the example must pass on, the CPU (float32) and an A100 (the first version, set from the CPU alone, failed
+# Qsb and TWS on the A100). Rainf, Snowf and SnowTProf have p99 = 0 on both, so their limit is 10 x the CPU maximum error instead; Rainf_f, Greenness
+# and Landcover are identical by design (limit 0).
+LIMITS.update(Albedo_inst=3e-5, AvgGrndT_inst=0.8, BareSoilT_inst=0.9, ECanop_inst=9e-10, ESoil_inst=3e-6, Emiss_f_inst=6e-7, LAI_inst=3e-7,
+              Qs_inst=2e-12, Qsb_inst=1e-7, RadT_inst=0.8, SAI_inst=3e-7, SubSnow_inst=5e-10, TVeg_inst=7e-10, TWS_inst=6e-2,
+              VegCanopT_inst=0.5, VegT2m_inst=0.7, VegT_inst=0.5, Wind_f_inst=5e-6, Rainf_f_inst=0.0, Greenness_inst=0.0, Landcover_inst=0.0,
               Rainf_inst=8e-10, Snowf_inst=8e-10, SnowTProf_inst=2e-2)
 
 

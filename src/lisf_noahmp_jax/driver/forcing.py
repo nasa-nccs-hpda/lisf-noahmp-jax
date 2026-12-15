@@ -52,18 +52,33 @@ def _localtime(gmt, lon, zone=None):
     return lhour.astype(f32), zone
 
 
-def zterp1(lat, lon, btime, etime, mbtime, julianb, zone=None):
-    """zterp with iflag=1: returns (weight1, weight2, czbegdata, czenddata)."""
+def _cz_at(lat, lon, gmt, julian, zone, cache=None):
+    """Cosine of the zenith angle of every tile at GMT hour `gmt` of day `julian` (the begin or end of an hourly interval). The value depends on
+    (gmt, julian) only, so with a cache the end of one hour is reused as the begin of the next: the same function on the same inputs, the same bits."""
+    key = (float(gmt), int(julian))
+    if cache is not None and key in cache:
+        return cache[key]
+    l, z = _localtime(f32(gmt), lon, zone)
+    j = np.where(l > gmt, julian - 1, julian)
+    cz = _coszenith(lon, lat, l, z, j)
+    if cache is not None:
+        if len(cache) > 8:
+            try:
+                cache.pop(next(iter(cache)))
+            except (KeyError, StopIteration, RuntimeError):
+                pass
+        cache[key] = cz
+    return cz
+
+
+def zterp1(lat, lon, btime, etime, mbtime, julianb, zone=None, cache=None):
+    """zterp with iflag=1: returns (weight1, weight2, czbegdata, czenddata). zone, cache: optional (see _zone_of, _cz_at); results do not depend on them."""
     juliane = julianb + (1 if etime <= btime else 0)
     julianmb = julianb + (1 if mbtime < btime else 0)
-    lb, zb = _localtime(f32(btime), lon, zone)
-    le, ze = _localtime(f32(etime), lon, zone)
     lm, zm = _localtime(f32(mbtime), lon, zone)
-    jb = np.where(lb > btime, julianb - 1, julianb)
-    je = np.where(le > etime, juliane - 1, juliane)
     jm = np.where(lm > mbtime, julianmb - 1, julianmb)
-    czb = _coszenith(lon, lat, lb, zb, jb)
-    cze = _coszenith(lon, lat, le, ze, je)
+    czb = _cz_at(lat, lon, btime, julianb, zone, cache)
+    cze = _cz_at(lat, lon, etime, juliane, zone, cache)
     czm = _coszenith(lon, lat, lm, zm, jm)
     w1 = np.zeros_like(czm); w2 = np.zeros_like(czm)
     dbm = mbtime - btime if btime <= mbtime else 24 - btime + mbtime
@@ -168,6 +183,7 @@ class NLDAS2:
         self.j = np.floor((self.lats.astype(np.float64) - la[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.i = np.floor((self.lons.astype(np.float64) - lo[0]) / 0.125 + 0.5 + 1e-7).astype(int)
         self.alt = alt
+        self._cz = {}
         self._zone = _zone_of(self.lons)                      # time zone of each tile, once (same values as recomputing it every step)
         if alt is not None:
             alat = np.asarray(alt[0], f32); alon = np.asarray(alt[1], f32)
@@ -234,7 +250,7 @@ class NLDAS2:
         if os.environ.get("LISJAX_ULP_TAIR"):                 # chaos test: air temperature moved by one float32 ulp (default off)
             out["Tair"] = np.nextafter(out["Tair"].astype(f32), f32(np.inf))
         gmt1, gmt2 = tu.gmt_hours(t1), tu.gmt_hours(t2)
-        w1, w2, czb, cze = zterp1(self.lats, self.lons, gmt1, gmt2, tu.gmt_hours(now), tu.doy(now), self._zone)
+        w1, w2, czb, cze = zterp1(self.lats, self.lons, gmt1, gmt2, tu.gmt_hours(now), tu.doy(now), self._zone, self._cz)
         sw = a["SWdown"] * w1 + b["SWdown"] * w2
         alt = (sw > a["SWdown"]) & (sw > b["SWdown"]) & ((czb < 0.1) | (cze < 0.1))
         sw = np.where(alt, a["SWdown"] * wt1 + b["SWdown"] * wt2, sw)

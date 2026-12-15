@@ -7,6 +7,13 @@ variable names. This file records how far that has gone. Branch `fortran-modules
 184,441 CONUS calls with the CLASS snow albedo and snow, 59,136 July SGP calls with dynamic vegetation; 110 output arrays each) must give the same raw bytes before and after,
 plus `tests/test_fortran_modules.py` (the new chain against the frozen old routine on random inputs).
 
+## Verification on Discover (2026-12-15)
+
+Commit `5474cf9` (tarball sha256 `c02c3d9556f5f559174258804845fd13f93855e815f8edf838dfb05da19dc9da`, made with `git archive`): the example **PASS** on an A100 (job 59721902, 1:35) and **63 tests passed** on CPU
+(job 59721903, 10:35; v0.3.3: 50 passed in 10:27, +1.3%). The environment was the one of the verified v0.3.3 candidate (same `uv.lock`; the source of the tarball ran on it through `PYTHONPATH`), not a
+fresh install, because of the file quota. The later commit `f721a43` adds only aliases and this document. R's experiment was not rerun on this branch; the bit-for-bit replay gate (59,136 + 184,441 + 59,136
+recorded Fortran calls, 110 output arrays each) is the evidence for the physics.
+
 ## Done: split into the Fortran modules
 
 | Fortran module | JAX routine | Old name |

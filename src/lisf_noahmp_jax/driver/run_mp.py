@@ -66,8 +66,10 @@ def write_hist(path, S, label, fields):
     tv = ds.createVariable("time", "f4", ("time",)); tv.units = f"minutes since {label:%Y-%m-%d %H:%M:%S}"; tv[:] = 0.0
     la[:] = S.glat1d; lo[:] = S.glon1d
 
+    flat = np.asarray(S.rows, np.int64) * ncol + np.asarray(S.cols, np.int64)         # one index instead of two: the same grid, built faster
+
     def grid(a):
-        g = np.full((nr, ncol), -9999.0, f32); g[S.rows, S.cols] = a; return g
+        g = np.full(nr * ncol, -9999.0, f32); g[flat] = a; return g.reshape(nr, ncol)
 
     for name, arr, layered, (u, sn, ln), base in fields:
         if layered:
@@ -458,7 +460,7 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
             special = em(special)
         d = f"{out_dir}/SURFACEMODEL/{now:%Y%m}"; os.makedirs(d, exist_ok=True)
         fields = otab.assemble(out_table, sm_, cnt_, last_, mn_, mx_, static_out, special)
-        W.submit(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
+        W.submit_fields(write_hist, f"{d}/LIS_HIST_{now:%Y%m%d%H%M}.d01.nc", grid_, now, fields)
 
     sm_ = cnt_ = last_ = mn_ = mx_ = None
     sync = HY is not None or DA is not None          # routing and assimilation need this chunk's results before the next one

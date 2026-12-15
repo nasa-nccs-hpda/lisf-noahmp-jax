@@ -54,3 +54,34 @@ def test_nldas2_read_ahead_matches_serial_read(tmp_path):
     for r, g in zip(ref, got):
         for k in r:
             assert np.asarray(r[k]).tobytes() == np.asarray(g[k]).tobytes(), k
+
+
+def test_shared_memory_writer_equals_direct_write(tmp_path, monkeypatch):
+    """History files written through the shared-memory hand-off to several writer processes hold exactly the values write_hist writes directly."""
+    import datetime as dt
+    from types import SimpleNamespace
+    import netCDF4 as nc
+    from lisf_noahmp_jax.driver import run_mp
+    from lisf_noahmp_jax.driver.asyncout import AsyncWriter
+    nr, ncol, n = 30, 40, 500
+    rng = np.random.default_rng(7)
+    cells = rng.choice(nr * ncol, n, replace=False); rows, cols = np.divmod(cells, ncol)
+    S = SimpleNamespace(nr=nr, nc=ncol, rows=rows, cols=cols, glat1d=np.linspace(25, 30, nr).astype(f32),
+                        glon1d=np.linspace(-100, -90, ncol).astype(f32), sldpth=np.array([.1, .3, .6, 1.], f32))
+    def mk(k):
+        return ([(f"V{i}_inst", rng.random(n).astype(f32), False, ("u", "s", "l"), f"V{i}") for i in range(7)]
+                + [("L_inst", [rng.random(n).astype(f32) for _ in range(4)], True, ("u", "s", "l"), "L")])
+    fl = [mk(k) for k in range(6)]
+    label = dt.datetime(2008, 10, 1, 1)
+    for k, fields in enumerate(fl):
+        run_mp.write_hist(str(tmp_path / f"d{k}.nc"), S, label, fields)
+    monkeypatch.setenv("LISJAX_FORCING_PROCS", "4"); monkeypatch.setenv("LISJAX_WRITE_PROCS", "2")
+    W = AsyncWriter()
+    for k, fields in enumerate(fl):
+        W.submit_fields(run_mp.write_hist, str(tmp_path / f"s{k}.nc"), S, label, fields)
+    W.close()
+    for k in range(len(fl)):
+        with nc.Dataset(tmp_path / f"d{k}.nc") as a, nc.Dataset(tmp_path / f"s{k}.nc") as b:
+            assert sorted(a.variables) == sorted(b.variables)
+            for v in a.variables:
+                assert np.array(a[v][:]).tobytes() == np.array(b[v][:]).tobytes(), v

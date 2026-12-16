@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NAVY, INK, MUTED = "#14212C", "#F8FAFC", "#94A3B8"
 COL = {"T": "#4ADE80", "P": "#FBBF24", "N": "#F97316"}
 # (title, T, P, N)
-PIES = [("Files, main", 99, 31, 70), ("Files, now", 114, 16, 70),
+PIES = [("Files, main", 99, 31, 70), ("Files, now", 121, 9, 70),
         ("Physics modules, main", 92, 15, 4), ("Physics modules, now", 107, 0, 4)]
 
 fig, axs = plt.subplots(1, 4, figsize=(12.4, 3.5), facecolor=NAVY)

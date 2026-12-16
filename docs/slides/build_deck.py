@@ -174,14 +174,14 @@ def slides():
                      "Noah-MP 5.0 as the Land Information System (LIS 7.8) runs it: the LIS driver plus the NCAR physics, 262 source files, counted against the originating repositories.", 22)
         mw = (W - 2 * MARGIN) / 4
         for i, (v, lab, det, col) in enumerate([
-                ("114 / 262", "files ported and tested", "43.5%. Tested = a test checks it against real Fortran output. 7 driver files + 107 physics modules.", GREEN),
-                ("16 / 262", "files ported, not tested", "6.1%. No Fortran test yet: restart, soil-moisture assimilation, routing. Every physics option has a replay test (see slide 7).", AMBER),
+                ("121 / 262", "files ported and tested", "46.2%. Tested = compared with real Fortran output. Includes restart and routing, with caveats.", GREEN),
+                ("9 / 262", "files ported, not tested", "3.4%. No Fortran reference exists: the soil-moisture assimilation. Every physics option has a replay test (see slide 7).", AMBER),
                 ("70 / 262", "files not ported", "26.7%. Other data assimilation, parameter estimation, coupling, groundwater (MMF) option.", ORANGE),
                 ("62 / 262", "files need no counterpart", "23.7%. Fortran data types, initialisation, diagnostics, glue code.", BLUE)]):
             _metric(p, MARGIN + i * mw, y + 4, mw - 8, 92, v, lab, det, col)
         cy = y + 108
         _cards(p, MARGIN, cy, CW, 180, "WHAT THAT MEANS", [
-            "Of the 200 files that have a function to port: 57.0% ported and tested, 8.0% ported not tested, 35% not ported.",
+            "Of the 200 files that have a function to port: 60.5% ported and tested, 4.5% ported not tested, 35% not ported.",
             "Everything your run uses is in the first group; every not-ported item lies outside it.",
             "The module-to-function map, both directions: docs/PORT_INVENTORY.md.",
         ], GREEN, 10, 6)
@@ -198,9 +198,9 @@ def slides():
                      "Noah-MP 5.0, files and physics modules excluding D (code with nothing to port). main = v0.3.2 line; now = branch scope-a-irrigation.", 24)
         p.image(MARGIN, y + 2, W - 2 * MARGIN, 186, os.path.join(FIG, "port_status_pies.png"))
         rows = [["", "main", "now", "change"],
-                ["Files (200): T / P / N", "99 / 31 / 70", "114 / 16 / 70", "T +15, P -15, N 0"],
+                ["Files (200): T / P / N", "99 / 31 / 70", "121 / 9 / 70", "T +22, P -22 (restart, routing: caveats)"],
                 ["Physics modules (111): T / P / N", "92 / 15 / 4", "107 / 0 / 4", "T +15, P -15 (all option modules compared)"],
-                ["Lines (30,805): T / P / N", "52.5% / 17.0% / 30.5%", "57.8% / 11.7% / 30.5%", "T +5.3 points"]]
+                ["Lines (30,805): T / P / N", "52.5% / 17.0% / 30.5%", "65.4% / 4.1% / 30.5%", "T +12.9 points"]]
         p.table(MARGIN, y + 192, [250, 190, 190, 254], rows, 10, maxh=100)
         lw = (W - 2 * MARGIN - 2 * 10) / 3
         for i, (k, col, t, d) in enumerate([
@@ -324,7 +324,7 @@ def slides():
         ], AMBER, 9.8, 6)
         _cards(p, MARGIN + CW + GAP, y + 4, CW, 330, "NOT PORTED, NOT VALIDATED, NOT DECIDED", [
             "Rejected by the driver: irrigation, soil configurations other than 1, urban physics, runoff option 5.",
-            "Present, not validated for 5.0: assimilation, routing, ensembles, restart.",
+            "Not validated for 5.0: assimilation (no Fortran reference), ensembles. Restart and routing: one small case each, with caveats.",
             "Not here: parallel runs, the rest of LIS.",
             "Open fault in our own GNU Fortran build at 32 or more ranks; it affects only the 40-core speed figure.",
             "Not decided: a named maintainer, who accepts the thresholds, how long it is supported (docs/handoff.md).",

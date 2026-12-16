@@ -1,6 +1,6 @@
 # Restart and routing: what the evidence supports for P to T (2026-12-16)
 
-Written by a Claude Code session for G. Tamkin. Status: DRAFT, a summary of two existing author-run reports; nothing was rerun. **`PORT_INVENTORY.md` is not changed**; the P to T decision is the owner's. Both rows below are currently P ("ported, not compared").
+Written by a Claude Code session for G. Tamkin. Status: DRAFT, a summary of two existing author-run reports; nothing was rerun. The owner then decided (2026-12-16) to move both rows from P to T; `PORT_INVENTORY.md` now shows them as T with the caveats of this report. The text below is the evidence as it stood when the decision was taken.
 
 ## 1. Restart files (`NoahMP50_readrst.F90`, `NoahMP50_writerst.F90`; 2 files, 1,753 lines)
 Source: `docs/reports/RESTART_CHECK_20261214.md` (this branch). Stock Fortran LIS reference (`REFERENCE_PIN.md`), SGP, 616 tiles, 2 days, default options, hourly history.

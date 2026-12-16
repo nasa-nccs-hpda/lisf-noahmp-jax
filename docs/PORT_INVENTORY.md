@@ -26,12 +26,12 @@ Everything the developer's run uses is ported and was tested: coldstart, NLDAS-2
 
 | Status | Files | % of files | Lines | % of lines | What |
 |---|---|---|---|---|---|
-| T ported and compared | 110 | 42.0% | 17,355 | 37.0% | 7 LIS driver files + 103 physics modules |
-| P ported, not compared | 20 | 7.6% | 4,055 | 8.6% | 2 restart files, 9 soil-moisture-DA files, 5 routing hand-off files, 4 physics modules (option branches) |
+| T ported and compared | 114 | 43.5% | 17,793 | 37.9% | 7 LIS driver files + 107 physics modules |
+| P ported, not compared | 16 | 6.1% | 3,617 | 7.7% | 2 restart files, 9 soil-moisture-DA files, 5 routing hand-off files (no physics module is P any more) |
 | N not ported | 70 | 26.7% | 9,395 | 20.0% | 55 other DA files (snow, snow depth, LAI, TWS, USAFSI), parameter estimation (4), irrigation hand-off (1), WRF/sub-LSM coupling (5), snow DA update (1), 4 groundwater-MMF physics modules |
 | D no counterpart needed | 62 | 23.7% | 16,142 | 34.4% | types, init, diagnostics, date utilities, NCAR LIS glue (19) and HRLDAS-only drivers (19) |
 
-Excluding D (code that has a function to port): of 200 files, **57.0% T, 8.0% P, 35.0% N**; of 30,805 lines, **58.0% T, 11.5% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
+Excluding D (code that has a function to port): of 200 files, **57.0% T, 8.0% P, 35.0% N**; of 30,805 lines, **57.8% T, 11.7% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
 
 ### 2a. LIS driver directory `lis/surfacemodels/land/noahmp.5.0/` (95 files, 18,306 lines)
 
@@ -55,7 +55,7 @@ Excluding D (code that has a function to port): of 200 files, **57.0% T, 8.0% P,
 
 | Part | Files | Lines | Status |
 |---|---|---|---|
-| `src/`, process modules (126 minus 15 D) | 111 | 14,511 | 103 T (92.8%), 4 P (3.6%), 4 N (3.6%) by files; T 90.3%, P 3.0%, N 6.7% by lines |
+| `src/`, process modules (126 minus 15 D) | 111 | 14,511 | 107 T (96.4%), 0 P, 4 N (3.6%) by files; T 93.3%, P 0%, N 6.7% by lines |
 | `src/` types, init, balance-check diagnostics | 15 | 2,533 | D |
 | `drivers/lis/` (type transfer, table reader) | 19 | 5,713 | D (replaced by `mp_tables.py`, `params_mp50.py`) |
 | `drivers/hrldas/` (the offline HRLDAS driver, not used by LIS) | 19 | 5,806 | D |
@@ -67,7 +67,7 @@ Excluding D (code that has a function to port): of 200 files, **57.0% T, 8.0% P,
 
 **Green-Ampt and Smith-Parlange infiltration moved P to T on 2026-12-16, with a caveat.** A stress run (LIS rebuilt with a precipitation scale hook, x4, storm of 20 May 2017, so the rain rate exceeds Ksat) reproduces each option at the noise floor (SMC p99.9 3.9e-7) and the wrong family fails by about 1000 times (a Green-Ampt or Smith-Parlange dump replayed as Philip: 3.7e-4). Green-Ampt and Smith-Parlange are told apart by only about 1.5 times (6.4e-7 against 3.9e-7), and in these stress runs surface runoff differs for 16% of calls under every option, Philip included (RUNSF p99.9 about 1e-3 of a 0.05 range); that residual is open (candidate: the never-initialised `DepthYTmp` of the Fortran). `docs/reports/DISCRIMINATION_REPLAY_20261216.md`.
 
-No P modules remain among the Noah-MP 5.0 physics options. **Moved P to T on 2026-12-15 (owner's decision), on replay evidence:** Chen97 resistance (2 modules), Jarvis stomata, CLASS snow albedo, BATS runoff, micro irrigation, and the five TopModel modules (groundwater, subsurface runoff 1 and 2, surface runoff 1 and 2). For each, the replay of the Fortran's recorded calls agrees and the same calls replayed with the wrong option fail by large factors (`docs/reports/OPTION_REPLAY_MATRIX_20261215.md`); open-loop single-step evidence on one-day SGP and CONUS records, not reviewed by a Noah-MP scientist. The four that remain P were replayed with the wrong option and **did not fail**: the recorded data do not exercise them (no frozen supercooled-water case, no infiltration-limited rain, no irrigation triggered). The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
+No P modules remain among the Noah-MP 5.0 physics options. **Moved P to T on 2026-12-15 (owner's decision), on replay evidence:** Chen97 resistance (2 modules), Jarvis stomata, CLASS snow albedo, BATS runoff, micro irrigation, and the five TopModel modules (groundwater, subsurface runoff 1 and 2, surface runoff 1 and 2). For each, the replay of the Fortran's recorded calls agrees and the same calls replayed with the wrong option fail by large factors (`docs/reports/OPTION_REPLAY_MATRIX_20261215.md`); open-loop single-step evidence on one-day SGP and CONUS records, not reviewed by a Noah-MP scientist. The last four (Koren99, sprinkler, Green-Ampt, Smith-Parlange) were not told apart by the one-day dumps and moved P to T on 2026-12-16 on the dedicated campaigns above. The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
 
 ## 3. The map is many-to-many
 
@@ -264,12 +264,12 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | WaterVarType | 244 | D | types / initialisation |
 
 ```
-modules (files) in src/: 126: T 103, P 4, N 4, D 15, ? 0
-  of the 111 process modules (excluding D): T 103 = 92.8%, P 4 = 3.6%, N 4 = 3.6%
+modules (files) in src/: 126: T 107, P 0, N 4, D 15, ? 0
+  of the 111 process modules (excluding D): T 107 = 96.4%, P 0 = 0.0%, N 4 = 3.6%
 
 src/ total 17044 lines; excluding data-structure/initialisation/diagnostic code (D) 14511 lines
-  T:  13100 lines =  76.9% of src/,  90.3% of process code
-  P:    438 lines =   2.6% of src/,   3.0% of process code
+  T:  13538 lines =  79.4% of src/,  93.3% of process code
+  P:      0 lines =   0.0% of src/,   0.0% of process code
   N:    973 lines =   5.7% of src/,   6.7% of process code
   D:   2533 lines =  14.9% of src/
   ?:      0 lines =   0.0% of src/,   0.0% of process code

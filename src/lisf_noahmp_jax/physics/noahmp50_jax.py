@@ -12,6 +12,7 @@ Style: one function per Fortran routine on a single column with scalars. Snow+so
 traced int in {0,-1,-2,-3}; layer p is an active snow layer when p >= ISNOW + 3. Data-dependent IFs are
 jnp.where selects. float32 throughout like the Fortran build. The step is vmap-ed over tiles by the caller.
 """
+import os
 import numpy as np
 import jax
 import jax.numpy as jnp
@@ -2658,6 +2659,10 @@ def sflx_mp(P, x, o):
     fveg = W(elai + esai == 0.0, 0.0, fveg)
     ir = None
     cropland = (x["VEGTYP"] == 12) | (x["VEGTYP"] == 14)                      # IrrigationPrepare: MODIFIED_IGBP_MODIS_NOAH croplands
+    if os.environ.get("LISJAX_IRR_LIS_LANDUSE") == "1":
+        # LIS 7.8 never sets NoahmpIO%LLANDUSE for Noah-MP 5.0 (the scheme name only selects the parameter table), so the
+        # physics sees a blank land-use name, FlagCropland stays false and no irrigation ever runs.  This reproduces that.
+        cropland = cropland & False
     heat_irri = f32(0.); evap_irri = f32(0.)
     if o.get("irr", 0) > 0:
         sh2o_in = list(x["SMH2O"])

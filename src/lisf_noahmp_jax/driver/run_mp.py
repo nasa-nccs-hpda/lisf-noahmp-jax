@@ -169,6 +169,14 @@ def make_chunk(S, step):
 
 
 UNDEF = f32(-9999.0)
+
+# Runoff units handed to the HYMAP2 router. The router takes kg m-2 s-1. The Fortran hand-off of Noah-MP 5.0 in LIS 7.8 (lis/surfacemodels/land/noahmp.5.0/routing/
+# noahmp50_getrunoffs_hymap2.F90, marked "!units?" in the source) passes NoahMP50_struc%runsf and %runsb, which Noah-MP 5.0 stores as an amount per model time step (kg m-2;
+# the history writer divides them by the step to get kg m-2 s-1), so the router receives a value the length of the time step (900 s in the CONUS test) too large. The runoff
+# reservoirs of the stock Fortran run are exactly that factor above those of a run that hands over the rate. "rate" (default): the physically consistent hand-off.
+# "lis-amount": reproduces LIS 7.8; set LISJAX_HYMAP2_RUNOFF=lis-amount to compare with a stock Fortran run (docs/reports/HYMAP2_NOAHMP50_20261215.md).
+HY_UNITS = os.environ.get("LISJAX_HYMAP2_RUNOFF", "rate")
+assert HY_UNITS in ("rate", "lis-amount"), "LISJAX_HYMAP2_RUNOFF must be rate or lis-amount"
 # (restart name, units, source) ; 2-D variables are (nlayer, ntiles)
 RST_SCALARS = [("SFCRUNOFF", "m", "SFCRUNOFF"), ("UDRRUNOFF", "m", "UDRRUNOFF"), ("SNEQV", "mm", "SWE"), ("SNOWH", "m", "SNDPTH"),
                ("ACSNOM", "-", "ACSNOM"), ("ACSNOW", "mm", "ACSNOW"), ("ISNOW", "-", "ISNOW"), ("TV", "K", "TV"), ("TG", "K", "TG"),
@@ -507,6 +515,8 @@ def run(cfg_path, base_dir, forcing_dir, out_dir, start, end, out_interval_h=6, 
         if HY is not None:
             t_r = time.time()
             rsf, rsb = np.asarray(ys[0]), np.asarray(ys[1])                     # (K, ntile) mm/s
+            if HY_UNITS == "lis-amount":                                        # what LIS 7.8 hands to HYMAP2 for Noah-MP 5.0 (see HY_UNITS)
+                rsf, rsb = rsf * f32(S.dt), rsb * f32(S.dt)
             dtr = int(HY["cfg"]["dt"])
             for si, now_s in enumerate(times):
                 if int((now_s - start).total_seconds()) % dtr != 0:

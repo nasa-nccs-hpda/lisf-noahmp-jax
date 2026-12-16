@@ -31,7 +31,7 @@ Everything the developer's run uses is ported and was tested: coldstart, NLDAS-2
 | N not ported | 70 | 26.7% | 9,395 | 20.0% | 55 other DA files (snow, snow depth, LAI, TWS, USAFSI), parameter estimation (4), irrigation hand-off (1), WRF/sub-LSM coupling (5), snow DA update (1), 4 groundwater-MMF physics modules |
 | D no counterpart needed | 62 | 23.7% | 16,142 | 34.4% | types, init, diagnostics, date utilities, NCAR LIS glue (19) and HRLDAS-only drivers (19) |
 
-Excluding D (code that has a function to port): of 200 files, **56.0% T, 9.0% P, 35.0% N**; of 30,805 lines, **57.1% T, 12.4% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
+Excluding D (code that has a function to port): of 200 files, **57.0% T, 8.0% P, 35.0% N**; of 30,805 lines, **58.0% T, 11.5% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
 
 ### 2a. LIS driver directory `lis/surfacemodels/land/noahmp.5.0/` (95 files, 18,306 lines)
 
@@ -65,7 +65,9 @@ Excluding D (code that has a function to port): of 200 files, **56.0% T, 9.0% P,
 
 **Sprinkler irrigation moved P to T on 2026-12-16** (and micro, flood and the trigger now rest on real irrigation, not on dumps where none ran): a LIS 7.8 build patched to set `LLANDUSE` irrigates, and the port reproduces its 2-day SGP runs for methods 0-3 (IRRSPLH max error <= 1 J/m2 of a 2e7 range, IRWAT* 2e-8 m, SMC p99 0); the wrong method fails (FSH max 171 W/m2, SMC max 0.18). `docs/reports/IRRIGATION_LIS_LANDUSE_20261216.md`.
 
-The remaining P modules: Green-Ampt and Smith-Parlange infiltration for dynamic VIC (2). **Moved P to T on 2026-12-15 (owner's decision), on replay evidence:** Chen97 resistance (2 modules), Jarvis stomata, CLASS snow albedo, BATS runoff, micro irrigation, and the five TopModel modules (groundwater, subsurface runoff 1 and 2, surface runoff 1 and 2). For each, the replay of the Fortran's recorded calls agrees and the same calls replayed with the wrong option fail by large factors (`docs/reports/OPTION_REPLAY_MATRIX_20261215.md`); open-loop single-step evidence on one-day SGP and CONUS records, not reviewed by a Noah-MP scientist. The four that remain P were replayed with the wrong option and **did not fail**: the recorded data do not exercise them (no frozen supercooled-water case, no infiltration-limited rain, no irrigation triggered). The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
+**Green-Ampt and Smith-Parlange infiltration moved P to T on 2026-12-16, with a caveat.** A stress run (LIS rebuilt with a precipitation scale hook, x4, storm of 20 May 2017, so the rain rate exceeds Ksat) reproduces each option at the noise floor (SMC p99.9 3.9e-7) and the wrong family fails by about 1000 times (a Green-Ampt or Smith-Parlange dump replayed as Philip: 3.7e-4). Green-Ampt and Smith-Parlange are told apart by only about 1.5 times (6.4e-7 against 3.9e-7), and in these stress runs surface runoff differs for 16% of calls under every option, Philip included (RUNSF p99.9 about 1e-3 of a 0.05 range); that residual is open (candidate: the never-initialised `DepthYTmp` of the Fortran). `docs/reports/DISCRIMINATION_REPLAY_20261216.md`.
+
+No P modules remain among the Noah-MP 5.0 physics options. **Moved P to T on 2026-12-15 (owner's decision), on replay evidence:** Chen97 resistance (2 modules), Jarvis stomata, CLASS snow albedo, BATS runoff, micro irrigation, and the five TopModel modules (groundwater, subsurface runoff 1 and 2, surface runoff 1 and 2). For each, the replay of the Fortran's recorded calls agrees and the same calls replayed with the wrong option fail by large factors (`docs/reports/OPTION_REPLAY_MATRIX_20261215.md`); open-loop single-step evidence on one-day SGP and CONUS records, not reviewed by a Noah-MP scientist. The four that remain P were replayed with the wrong option and **did not fail**: the recorded data do not exercise them (no frozen supercooled-water case, no infiltration-limited rain, no irrigation triggered). The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
 
 ## 3. The map is many-to-many
 
@@ -234,9 +236,9 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | SoilSnowWaterPhaseChangeMod | 258 | T | phasechange |
 | SoilThermalPropertyMod | 112 | T | tdfcnd, thermoprop |
 | SoilWaterDiffusionRichardsMod | 180 | T | soilwater |
-| SoilWaterInfilGreenAmptMod | 94 | P | runoff_dvic (infdv=2) |
+| SoilWaterInfilGreenAmptMod | 94 | T | runoff_dvic (infdv=2) |
 | SoilWaterInfilPhilipMod | 104 | T | philip_infil (infdv=1, run=8) |
-| SoilWaterInfilSmithParlangeMod | 108 | P | runoff_dvic (infdv=3) |
+| SoilWaterInfilSmithParlangeMod | 108 | T | runoff_dvic (infdv=3) |
 | SoilWaterMainMod | 270 | T | soilwater |
 | SoilWaterSupercoolKoren99Mod | 127 | T | frh2o_mp (frz=2) |
 | SoilWaterSupercoolNiu06Mod | 48 | T | frh2o_mp |

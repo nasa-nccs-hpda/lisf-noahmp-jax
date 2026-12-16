@@ -28,7 +28,7 @@ M = {
  "SnowWaterMainMod": ("T", "snowwater"), "SnowpackHydrologyMod": ("T", "snowh2o"), "SnowLayerCombineMod": ("T", "combine"), "SnowLayerDivideMod": ("T", "divide"),
  "SnowLayerWaterComboMod": ("T", "combo"), "SnowpackCompactionMod": ("T", "compact"), "SnowCoverGroundNiu07Mod": ("T", "sflx_mp"),
  "SoilWaterMainMod": ("T", "soilwater"), "SoilMoistureSolverMod": ("T", "soilwater"), "SoilWaterDiffusionRichardsMod": ("T", "soilwater"),
- "SoilWaterInfilPhilipMod": ("T", "philip_infil (infdv=1, run=8)"), "SoilWaterInfilGreenAmptMod": ("P", "runoff_dvic (infdv=2)"), "SoilWaterInfilSmithParlangeMod": ("P", "runoff_dvic (infdv=3)"),
+ "SoilWaterInfilPhilipMod": ("T", "philip_infil (infdv=1, run=8)"), "SoilWaterInfilGreenAmptMod": ("T", "runoff_dvic (infdv=2)"), "SoilWaterInfilSmithParlangeMod": ("T", "runoff_dvic (infdv=3)"),
  "SoilWaterTranspirationMod": ("T", "sflx_mp"), "SoilHydraulicPropertyMod": ("T", "_wdfcnd1/_wdfcnd2"),
  "RunoffSurfaceFreeDrainMod": ("T", "infil (run=3)"), "RunoffSurfaceBatsMod": ("T", "infil (run=4)"), "RunoffSurfaceTopModelGrdMod": ("T", "infil (run=1)"),
  "RunoffSurfaceTopModelEquiMod": ("T", "infil (run=2)"), "RunoffSurfaceVicMod": ("T", "runoff_vic (run=6)"), "RunoffSurfaceXinAnJiangMod": ("T", "runoff_xaj (run=7)"),

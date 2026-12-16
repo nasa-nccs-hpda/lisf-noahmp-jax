@@ -11,3 +11,13 @@ Recipe: `tools/fortran/discrim_campaign.sh` (hooked LIS 7.8, SGP, one core, 12 r
 Irrigation: in the Fortran dumps IRWAT*/IRNUM*/IRRSPLH are 0 everywhere. With the option as recorded the port irrigates (IRRSPLH p99 1.5e5 W/m2) and fails; with `LISJAX_IRR_LIS_LANDUSE=1` (blank land-use name, as LIS 7.8 behaves) it agrees (IRRSPLH 0, SMC p99 0). The earlier "micro irrigation T" rested on dumps in which no irrigation ran; it is re-examined against a LIS build patched to set `LLANDUSE` (follow-up in the irrigation report).
 
 Not shown: the replays use a one-core login-node run; relative errors on fields whose Fortran range is zero are not meaningful and are not used.
+
+## Update 16 Dec: infiltration stress test
+`tools/fortran/infil_stress_campaign.sh` (patched build `lisf_build_irr`, `LISJAX_PRCP_SCALE=4`, from the R_spin restart, 19-21 May 2017). Tables `discrimination_replay_20261216/stress_S_inf<dump>__infdv=<replayed as>.txt`.
+| dump (recorded infdv) | replayed as 1 / 2 / 3: SMC p99.9 |
+|---|---|
+| S_inf1 (Philip) | 8.0e-5 / 2.5e-4 / 2.4e-4 |
+| S_inf2 (Green-Ampt) | 3.7e-4 / **3.9e-7** / 6.4e-7 |
+| S_inf3 (Smith-Parlange) | 3.7e-4 / 5.8e-7 / **3.9e-7** |
+Philip is separated from the other two by about 1000x; Green-Ampt from Smith-Parlange by about 1.5x. In every replay, including the right option and Philip, RUNSF p99.9 is 0.9-2.2e-3 (range 0.05, 16% of calls not bitwise) and SMC max is 0.05: a residual of the dynamic VIC runoff under extreme rain that does not depend on the option. Not resolved; the Fortran evaluates the saturation-excess helper with a never-initialised depth in two branches (see the comment in `RunoffSurfaceDynamicVic`).
+Irrigation (patched build): see `IRRIGATION_LIS_LANDUSE_20261216.md`.

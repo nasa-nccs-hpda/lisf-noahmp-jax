@@ -36,7 +36,7 @@ M = {
  "RunoffSubSurfaceDrainageMod": ("T", "groundwater (run=3)"), "RunoffSubSurfaceEquiWaterTableMod": ("T", "groundwater (run=2)"), "RunoffSubSurfaceGroundWaterMod": ("T", "groundwater (run=1)"),
  "GroundWaterTopModelMod": ("T", "groundwater"), "WaterTableDepthSearchMod": ("T", "zwteq"), "WaterTableEquilibriumMod": ("T", "zwteq"),
  "TileDrainageSimpleMod": ("T", "tile_drainage (tdrn=1)"), "TileDrainageHooghoudtMod": ("T", "tile_drainage (tdrn=2)"), "TileDrainageEquiDepthMod": ("T", "tile_equi_depth"),
- "IrrigationPrepareMod": ("T", "irrigation_prepare"), "IrrigationTriggerMod": ("T", "irrigation_prepare"), "IrrigationSprinklerMod": ("P", "irrigation_sprinkler"),
+ "IrrigationPrepareMod": ("T", "irrigation_prepare"), "IrrigationTriggerMod": ("T", "irrigation_prepare"), "IrrigationSprinklerMod": ("T", "irrigation_sprinkler"),
  "IrrigationMicroMod": ("T", "irrigation_micro"), "IrrigationFloodMod": ("T", "irrigation_flood"), "IrrigationInfilPhilipMod": ("T", "philip_infil"),
  "PhenologyMainMod": ("T", "phenology"), "BiochemNatureVegMainMod": ("T", "carbon_nature"), "CarbonFluxNatureVegMod": ("T", "carbon_nature"),
  "BiochemCropMainMod": ("T", "carbon_crop"), "CarbonFluxCropMod": ("T", "carbon_crop"), "CropGrowDegreeDayMod": ("T", "carbon_crop"), "CropPhotosynthesisMod": ("T", "carbon_crop"),

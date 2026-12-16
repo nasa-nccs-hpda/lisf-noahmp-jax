@@ -28,3 +28,10 @@ Irrigation (patched build): see `IRRIGATION_LIS_LANDUSE_20261216.md`.
 - Both calls **do depend on the undefined depth**: RUNSF is a step function of it (different iteration branches are chosen), with steps between 0.006 and 0.012 m and again near 0.02 to 0.025 m.
 - **No value reproduces the Fortran.** Scanned 0, 1e-4 to 0.2 m (12 to 14 values): the best error is 7.2e-4 (call 1) at 0.012 to 0.015 m and 2.8e-3 (call 2) at 0 to 0.006 m, i.e. the two calls prefer different values and neither gets to zero. A leftover value from an earlier call would lie in this range (it is a depth below the water input, a few cm at most).
 - Conclusion: the uninitialised read is real and does make the port's answer on these calls arbitrary, but a constant substitute does not explain the Fortran result. Not excluded: stack garbage outside 0 to 0.2 m, or a second difference in the iteration logic. Not tested: 2 calls only, one dump (S_inf1); S_inf2 and S_inf3 not run; the scan used 12 values, so a narrow window between them is possible.
+
+### Same probe on the Green-Ampt and Smith-Parlange dumps (16 Dec, same 3,000 sampled calls, seed 2)
+| Dump | Calls with RUNSF diff > 1e-7 | The one call | Diff at undefined depth 0 (Fortran RUNSF 2.5e-2) | At 0.03 to 0.1 m |
+|---|---|---|---|---|
+| `S_inf2` (Green-Ampt) | 1 of 3,000 | record 1605 (the heavy-rain call that is also the worst one in `S_inf1`) | 1.12e-3 | 1.38e-3 |
+| `S_inf3` (Smith-Parlange) | 1 of 3,000 | record 1605 | 1.54e-3 | 1.43e-3 |
+Everything else differs by 5e-8 or less. The output of this call moves a little with the undefined depth (1.12e-3 to 1.38e-3; 1.54e-3 to 1.43e-3) and no tested value reproduces the Fortran. Same conclusion as for Philip: the uninitialised `DepthYTmp` is involved in the single outlier but a constant value does not explain it. Only 7 coarse depths (0, 1e-4, 1e-3, 3e-3, 1e-2, 3e-2, 0.1 m) were tried here, not the finer scan used on `S_inf1`; one call per dump. The residual is therefore one heavy-rain call out of 3,000 under every option, not a 16% effect.

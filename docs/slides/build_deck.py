@@ -196,13 +196,24 @@ def slides():
     def s6b(n):
         p, y = _page("Porting status: what changed since main",
                      "Noah-MP 5.0, files and physics modules excluding D (code with nothing to port). main = v0.3.2 line; now = branch scope-a-irrigation.", 24)
-        p.image(MARGIN, y + 2, W - 2 * MARGIN, 236, os.path.join(FIG, "port_status_pies.png"))
+        p.image(MARGIN, y + 2, W - 2 * MARGIN, 208, os.path.join(FIG, "port_status_pies.png"))
         rows = [["", "main", "now", "change"],
                 ["Files (200): T / P / N", "99 / 31 / 70", "114 / 16 / 70", "T +15, P -15, N 0"],
                 ["Physics modules (111): T / P / N", "92 / 15 / 4", "107 / 0 / 4", "T +15, P -15 (all option modules compared)"],
                 ["Lines (30,805): T / P / N", "52.5% / 17.0% / 30.5%", "57.8% / 11.7% / 30.5%", "T +5.3 points"]]
-        p.table(MARGIN, y + 244, [250, 190, 190, 254], rows, 10, maxh=100)
-        _cards(p, MARGIN, y + 348, W - 2 * MARGIN, 54, "N did not move", [
+        p.table(MARGIN, y + 214, [250, 190, 190, 254], rows, 10, maxh=100)
+        lw = (W - 2 * MARGIN - 2 * 10) / 3
+        for i, (k, col, t, d) in enumerate([
+                ("T", GREEN, "ported and tested", "replayed against the real Fortran; agrees at float32 (p99)"),
+                ("P", AMBER, "ported, not tested", "the code exists and is accepted, but no test compares it with the Fortran"),
+                ("N", ORANGE, "not ported", "no JAX code; the driver rejects or ignores it")]):
+            lx = MARGIN + i * (lw + 10)
+            p.rect(lx, y + 304, lw, 46, CARD2, 8)
+            p.rect(lx + 8, y + 312, 30, 30, col, 6)
+            p.text(lx + 18, y + 317, 20, k, 15, "#0F172A", True, maxh=20)
+            p.text(lx + 46, y + 308, lw - 54, t, 10.5, INK, True, maxh=14)
+            p.text(lx + 46, y + 323, lw - 54, d, 8.2, MUTED, maxh=26)
+        _cards(p, MARGIN, y + 358, W - 2 * MARGIN, 48, "N did not move", [
             "The 70 N files (other DA, parameter estimation, WRF coupling, groundwater MMF) are outside the experiment; the 16 P files are restart, soil-moisture DA and routing code.",
         ], BLUE, 9, 3)
         footer(p, n, "docs/PORT_INVENTORY.md (main and branch); docs/reports/DISCRIMINATION_REPLAY_20261216.md")

@@ -1,6 +1,6 @@
 # Releases and tags of `lisf-noahmp-jax`
 
-Written 2026-12-15 by a Claude Code session for G. Tamkin. Describes the tags on `origin` (`nasa-nccs-hpda/lisf-noahmp-jax`) and how the branches relate to them. **Not in the repository**: nothing was merged into `main`; copy it into the repo when you decide where it belongs.
+Written 2026-12-15 by a Claude Code session for G. Tamkin. Describes the tags on `origin` (`nasa-nccs-hpda/lisf-noahmp-jax`) and how the branches relate to them. **In the repository on `scope-a-irrigation` only**: nothing was merged into `main`. (Original note: copy it into the repo when you decide where it belongs.)
 Rules in force: `v0.3.0`, `v0.3.1` and `v0.3.2` never move; a new tag only when the owner names it; `share_testers/` is not touched by the session.
 
 ## Which one to use
@@ -27,19 +27,17 @@ Rules in force: `v0.3.0`, `v0.3.1` and `v0.3.2` never move; a new tag only when 
 - Not done in v0.3.6: the many-to-one routine splits and the Fortran variable names inside routines (`docs/FORTRAN_MODULE_NAMES.md` on the branch); R's land/water-fraction question; the full 61 days byte-compared; a fresh-install verification (it ran on the earlier v0.3.3 environment).
 - Details: `docs/reports/PERFORMANCE_20261215.md`, `deliver/candidates/CANDIDATES_20261215.md`, `deliver/PORT_STATUS_20261215_rev4.md`.
 
-## Branches that are not released (no tag)
+## Branches (as of 2026-12-16; no tag on either)
+| Branch | What it holds |
+|---|---|
+| `scope-a-irrigation` | the working line: everything in v0.3.6 plus evidence, option replays, irrigation, infiltration and freeze campaigns, ERA5 forcing, restart and routing P to T, the deck slide on porting status. Not tagged. |
+| `hymap2-units` | `LISJAX_HYMAP2_RUNOFF=lis-amount` (reproduces LIS 7.8's runoff units for Noah-MP 5.0 + HYMAP2), the HYMAP2 report and a draft developer note (not sent). Not in `scope-a-irrigation`; the routing T in `PORT_INVENTORY.md` rests on its evidence. |
 
-| Branch @ commit | Based on | What it holds | Tarball |
-|---|---|---|---|
-| `fortran-modules` @ 59052a7 | v0.3.3 | the renames alone (inside v0.3.6) | `deliver/candidates/...candidate-fortran-modules-59052a7.tar.gz` |
-| `perf-10x` @ ece2c17 | v0.3.3 | the speed work alone (inside v0.3.6) | `...candidate-perf-10x-ece2c17.tar.gz` |
-| `combined-v0.3.4-v0.3.5` @ 1c074d6 | merge of the two | = v0.3.6 | see v0.3.6 |
-| `hymap2-units` @ 6673fbe | v0.3.3 (rebased; old tip `hymap2-units-stacked-20261215`) | `LISJAX_HYMAP2_RUNOFF=lis-amount` reproduces LIS 7.8's runoff units for Noah-MP 5.0 + HYMAP2 (900x too large in LIS); default unchanged; HYMAP2 report; draft note for the LIS developers (**not sent**). CONUS 2 days: Streamflow p99 4.46 m3/s on a range of 5.6e6; JAX 129 s against Fortran 3,357 s. Textually merges cleanly with v0.3.6, not built or tested together | `...candidate-hymap2-units-6673fbe.tar.gz` |
-| `expand-noahmp50-depth` @ 4dabe16 | `main` (v0.3.2 code, not v0.3.3) | evidence only: reference pin, restart check, 56-dump replay matrix with wrong-option tests, inventory P to T (T 55.0%, P 10.0%, N 35.0% of 200 files), 11 new regression cases, compare tools. Merging into v0.3.6 conflicts only in `tools/inventory/port_inventory.py` | `...candidate-depth-evidence-4dabe16.tar.gz` |
+The branches `fortran-modules`, `perf-10x`, `combined-v0.3.4-v0.3.5`, `fix-output-conventions`, `framework-c` and `expand-noahmp50-depth` were deleted on 2026-12-16 after their commits were shown to be inside `scope-a-irrigation` (v0.3.3 and v0.3.6 keep their tags). `hymap2-units-stacked-20261215` and `scope-b-noah36` were deleted the same day (the first was an old copy of `hymap2-units`; the second held one out-of-scope report).
 
 ## History of the 2026-12-15 tags
 Four tags were created at the owner's instruction and deleted the same day, because their numbers did not follow ancestry: `v0.3.4-lis-after-handoff2` (= `fortran-modules`), `v0.3.5-lis-after-handoff3` (= `perf-10x`), `v0.3.7-lis-after-handoff5` (= `hymap2-units`), `v0.3.8-lis-after-handoff6` (= `expand-noahmp50-depth`). Their messages are in `deliver/candidates/TAGS_DELETED_20261215.md`; their commits are on the branches above. The v0.3.6 tag message and the branch name `combined-v0.3.4-v0.3.5` still refer to v0.3.4 and v0.3.5 as its components.
 If `hymap2-units` or the evidence branch is tagged later, rebase it onto v0.3.6 first so the number reflects what it contains.
 
 ## Not in any tag
-Assimilation, parameter estimation, irrigation closed loop, groundwater MMF (runoff 5), the four option modules the replay cannot discriminate (Koren99, Green-Ampt, Smith-Parlange, sprinkler), a second person reproducing the results, and review of the physics by a Noah-MP scientist.
+Assimilation, parameter estimation, irrigation closed loop, groundwater MMF (runoff 5), an explanation of the one heavy-rain call per infiltration option where the port and the Fortran differ (Green-Ampt, Smith-Parlange), a second person reproducing the results, and review of the physics by a Noah-MP scientist.

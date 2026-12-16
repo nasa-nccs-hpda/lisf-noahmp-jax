@@ -31,7 +31,7 @@ Rules in force: `v0.3.0`, `v0.3.1` and `v0.3.2` never move; a new tag only when 
 | Branch | What it holds |
 |---|---|
 | `scope-a-irrigation` | the working line: everything in v0.3.6 plus evidence, option replays, irrigation, infiltration and freeze campaigns, ERA5 forcing, restart and routing P to T, the deck slide on porting status. Not tagged. |
-| `hymap2-units` | `LISJAX_HYMAP2_RUNOFF=lis-amount` (reproduces LIS 7.8's runoff units for Noah-MP 5.0 + HYMAP2), the HYMAP2 report and a draft developer note (not sent). Not in `scope-a-irrigation`; the routing T in `PORT_INVENTORY.md` rests on its evidence. |
+| `hymap2-units` (merged) | `LISJAX_HYMAP2_RUNOFF=lis-amount` (reproduces LIS 7.8's runoff units for Noah-MP 5.0 + HYMAP2), the HYMAP2 report and a draft developer note (not sent). **Merged into `scope-a-irrigation` on 2026-12-16** (the branch itself still exists); the routing T in `PORT_INVENTORY.md` rests on its evidence. |
 
 The branches `fortran-modules`, `perf-10x`, `combined-v0.3.4-v0.3.5`, `fix-output-conventions`, `framework-c` and `expand-noahmp50-depth` were deleted on 2026-12-16 after their commits were shown to be inside `scope-a-irrigation` (v0.3.3 and v0.3.6 keep their tags). `hymap2-units-stacked-20261215` and `scope-b-noah36` were deleted the same day (the first was an old copy of `hymap2-units`; the second held one out-of-scope report).
 

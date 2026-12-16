@@ -17,7 +17,7 @@ What it does not: one two-day winter case; default options; coldstart without sn
 Gap against the inventory's own definition of T ("compared by replay tests in `tests/`"): these checks are run-level scripts kept outside the repository (`deliver/discover_evidence_20261130/restart_20261214/`), not an automated test. Moving the row to T would rest on the report, not on a test that CI runs; either accept that, or add a small restart round-trip test first.
 
 ## 2. HYMAP2 routing hand-off (`routing/`, 5 files, 608 lines)
-Source: `docs/reports/HYMAP2_NOAHMP50_20261215.md` on branch `hymap2-units` (6673fbe; **not in this branch**). CONUS, 76,180 tiles, 2 days, coldstart, kinematic routing with floodplain, 30-minute routing step, first Fortran run of Noah-MP 5.0 with HYMAP2.
+Source: `docs/reports/HYMAP2_NOAHMP50_20261215.md` (from branch `hymap2-units` 6673fbe, merged into `scope-a-irrigation` on 2026-12-16). CONUS, 76,180 tiles, 2 days, coldstart, kinematic routing with floodplain, 30-minute routing step, first Fortran run of Noah-MP 5.0 with HYMAP2.
 
 | Check | Result |
 |---|---|
@@ -41,4 +41,4 @@ Remaining P after both: the 9 soil-moisture DA files (1,256 lines), which have n
 
 ## Recommendation (for the owner to accept or not)
 - Restart: the strongest of the two; reasonable to call T with the caveats above, ideally after adding a restart round-trip test so CI backs it.
-- Routing: T only in `lis-amount` mode and only after the hymap2-units work is on the line being delivered; mark it as such.
+- Routing: T only in `lis-amount` mode and mark it as such (the `hymap2-units` work is now on this branch).

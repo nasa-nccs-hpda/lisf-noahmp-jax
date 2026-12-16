@@ -1,4 +1,4 @@
-"""The handoff deck (12 slides): the result on the developer's experiment, speed, agreement, what is covered, what can be changed, how to run it,
+"""The handoff deck (13 slides): the result on the developer's experiment, speed, agreement, what is covered, what can be changed, how to run it,
 what to do when an experiment needs more, how to work with an AI agent, what is not done, where to start. Noah-MP 5.0 only.
 Numbers are typed in from docs/reports/RESULTS.md and docs/PORT_INVENTORY.md; figures from docs/figures/ (tools/compare/plot_diff.py).
 usage: python3 build_deck.py   (reportlab + Pillow, no network; a text block that does not fit raises)"""
@@ -91,7 +91,7 @@ def slides():
             "Typical tiles agree at float32 rounding level; rare worst tiles are larger (up to 6.6 mm snow, 9.6 K soil temperature) in the northern snow zone.",
             "A research prototype: nobody who knows LIS or Noah-MP has reviewed the physics.",
             "Covers Noah-MP 5.0 only, on one GPU. Not the rest of LIS.",
-            "Start with README.md (slide 12).",
+            "Start with README.md (slide 13).",
         ], AMBER, 10.2, 7)
         footer(p, n, SRC)
         return p
@@ -191,6 +191,21 @@ def slides():
             "The mapping is by role and name, not a line-by-line trace.",
         ], AMBER, 10, 6)
         footer(p, n, "docs/PORT_INVENTORY.md; NASA-LIS/LISF 95ae9791a; NCAR/noahmp release-v5.0-LIS 0cd3385")
+        return p
+
+    def s6b(n):
+        p, y = _page("Porting status: what changed since main",
+                     "Noah-MP 5.0, files and physics modules excluding D (code with nothing to port). main = v0.3.2 line; now = branch scope-a-irrigation.", 24)
+        p.image(MARGIN, y + 2, W - 2 * MARGIN, 236, os.path.join(FIG, "port_status_pies.png"))
+        rows = [["", "main", "now", "change"],
+                ["Files (200): T / P / N", "99 / 31 / 70", "114 / 16 / 70", "T +15, P -15, N 0"],
+                ["Physics modules (111): T / P / N", "92 / 15 / 4", "107 / 0 / 4", "T +15, P -15 (all option modules compared)"],
+                ["Lines (30,805): T / P / N", "52.5% / 17.0% / 30.5%", "57.8% / 11.7% / 30.5%", "T +5.3 points"]]
+        p.table(MARGIN, y + 244, [250, 190, 190, 254], rows, 10, maxh=100)
+        _cards(p, MARGIN, y + 348, W - 2 * MARGIN, 54, "N did not move", [
+            "The 70 N files (other DA, parameter estimation, WRF coupling, groundwater MMF) are outside the experiment; the 16 P files are restart, soil-moisture DA and routing code.",
+        ], BLUE, 9, 3)
+        footer(p, n, "docs/PORT_INVENTORY.md (main and branch); docs/reports/DISCRIMINATION_REPLAY_20261216.md")
         return p
 
     def s7(n):
@@ -323,7 +338,7 @@ def slides():
         footer(p, n, "README.md")
         return p
 
-    return [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12]
+    return [s1, s2, s3, s4, s5, s6, s6b, s7, s8, s9, s10, s11, s12]
 
 
 if __name__ == "__main__":

@@ -1812,6 +1812,9 @@ def _dvic_rie(y, yinit, rs, imax, itmp, ts, win, b):
     return jnp.fmax(r, 0.0)
 
 
+_DVIC_YUNDEF = float(os.environ.get("LISJAX_DVIC_YUNDEF", "0"))
+
+
 def runoff_dvic(P, o, smc, sice0, zsoil, qin, ts, acc):
     """RunoffSurfaceDynamicVic (surface runoff option 8, infiltration option o["infdv"]: 1 Philip, 2 Green-Ampt, 3 Smith-Parlange).
     All branches are evaluated and selected. The Fortran evaluates the saturation-excess helper in two branches with a
@@ -1882,7 +1885,7 @@ def runoff_dvic(P, o, smc, sice0, zsoil, qin, ts, acc):
     sat_b1 = c1 & d & (tmp_b <= 0.0)
     y_b1 = it12(zero, True)
     # B2 / C2: input above the capacity; the saturation excess is evaluated with an undefined depth (0)
-    rs_u = _dvic_rse(P, winit, wmax, zero)
+    rs_u = _dvic_rse(P, winit, wmax, zero + _DVIC_YUNDEF)   # Fortran: DepthYTmp never assigned on this path; default 0 (LISJAX_DVIC_YUNDEF overrides, for diagnosis)
     e = rs_u + its <= win
     sat_b2 = c1 & ~d & e & (wmax - winit - rs_u - its <= 0.0)
     y_b2a = it12(zero, False)

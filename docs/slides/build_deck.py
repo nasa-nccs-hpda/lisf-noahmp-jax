@@ -174,14 +174,14 @@ def slides():
                      "Noah-MP 5.0 as the Land Information System (LIS 7.8) runs it: the LIS driver plus the NCAR physics, 262 source files, counted against the originating repositories.", 22)
         mw = (W - 2 * MARGIN) / 4
         for i, (v, lab, det, col) in enumerate([
-                ("99 / 262", "files ported and tested", "37.8%. Tested = a test checks it against real Fortran output. 7 driver files + 92 physics modules.", GREEN),
-                ("31 / 262", "files ported, not tested", "11.8%. No Fortran test yet: option branches, restart, soil-moisture assimilation, routing.", AMBER),
+                ("114 / 262", "files ported and tested", "43.5%. Tested = a test checks it against real Fortran output. 7 driver files + 107 physics modules.", GREEN),
+                ("16 / 262", "files ported, not tested", "6.1%. No Fortran test yet: restart, soil-moisture assimilation, routing. Every physics option has a replay test (see slide 7).", AMBER),
                 ("70 / 262", "files not ported", "26.7%. Other data assimilation, parameter estimation, coupling, groundwater (MMF) option.", ORANGE),
                 ("62 / 262", "files need no counterpart", "23.7%. Fortran data types, initialisation, diagnostics, glue code.", BLUE)]):
             _metric(p, MARGIN + i * mw, y + 4, mw - 8, 92, v, lab, det, col)
         cy = y + 108
         _cards(p, MARGIN, cy, CW, 180, "WHAT THAT MEANS", [
-            "Of the 200 files that have a function to port: 49.5% ported and tested, 15.5% ported not tested, 35% not ported.",
+            "Of the 200 files that have a function to port: 57.0% ported and tested, 8.0% ported not tested, 35% not ported.",
             "Everything your run uses is in the first group; every not-ported item lies outside it.",
             "The module-to-function map, both directions: docs/PORT_INVENTORY.md.",
         ], GREEN, 10, 6)

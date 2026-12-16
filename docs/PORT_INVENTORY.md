@@ -26,12 +26,12 @@ Everything the developer's run uses is ported and was tested: coldstart, NLDAS-2
 
 | Status | Files | % of files | Lines | % of lines | What |
 |---|---|---|---|---|---|
-| T ported and compared | 99 | 37.8% | 16,187 | 34.5% | 7 LIS driver files + 92 physics modules |
-| P ported, not compared | 31 | 11.8% | 5,223 | 11.1% | 2 restart files, 9 soil-moisture-DA files, 5 routing hand-off files, 15 physics modules (option branches) |
+| T ported and compared | 110 | 42.0% | 17,355 | 37.0% | 7 LIS driver files + 103 physics modules |
+| P ported, not compared | 20 | 7.6% | 4,055 | 8.6% | 2 restart files, 9 soil-moisture-DA files, 5 routing hand-off files, 4 physics modules (option branches) |
 | N not ported | 70 | 26.7% | 9,395 | 20.0% | 55 other DA files (snow, snow depth, LAI, TWS, USAFSI), parameter estimation (4), irrigation hand-off (1), WRF/sub-LSM coupling (5), snow DA update (1), 4 groundwater-MMF physics modules |
 | D no counterpart needed | 62 | 23.7% | 16,142 | 34.4% | types, init, diagnostics, date utilities, NCAR LIS glue (19) and HRLDAS-only drivers (19) |
 
-Excluding D (code that has a function to port): of 200 files, **49.5% T, 15.5% P, 35.0% N**; of 30,805 lines, **52.5% T, 17.0% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
+Excluding D (code that has a function to port): of 200 files, **55.5% T, 9.5% P, 35.0% N**; of 30,805 lines, **56.7% T, 12.8% P, 30.5% N**. Every N item is outside the developer's experiment (no assimilation, estimation, coupling, irrigation or groundwater-MMF option in his run).
 
 ### 2a. LIS driver directory `lis/surfacemodels/land/noahmp.5.0/` (95 files, 18,306 lines)
 
@@ -55,13 +55,15 @@ Excluding D (code that has a function to port): of 200 files, **49.5% T, 15.5% P
 
 | Part | Files | Lines | Status |
 |---|---|---|---|
-| `src/`, process modules (126 minus 15 D) | 111 | 14,511 | 92 T (82.9%), 15 P (13.5%), 4 N (3.6%) by files; T 82.2%, P 11.1%, N 6.7% by lines |
+| `src/`, process modules (126 minus 15 D) | 111 | 14,511 | 103 T (92.8%), 4 P (3.6%), 4 N (3.6%) by files; T 90.3%, P 3.0%, N 6.7% by lines |
 | `src/` types, init, balance-check diagnostics | 15 | 2,533 | D |
 | `drivers/lis/` (type transfer, table reader) | 19 | 5,713 | D (replaced by `mp_tables.py`, `params_mp50.py`) |
 | `drivers/hrldas/` (the offline HRLDAS driver, not used by LIS) | 19 | 5,806 | D |
 | `utility/` | 3 | 78 | D |
 
-The 15 P modules: Chen97 resistance (2), Jarvis stomata, Koren99 supercooled water, CLASS snow albedo, TopModel groundwater and the BATS, TopModel-equilibrium and TopModel-GRD runoff options (5), Green-Ampt and Smith-Parlange infiltration for dynamic VIC (2), sprinkler and micro irrigation (2). The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
+**Koren99 supercooled water moved P to T on 2026-12-16** on a Fortran freeze campaign (hard freeze 2-4 Jan 2018, SGP, 118,272 calls, two dumps): replayed with its own option the port agrees with the Fortran (STC p99 0 K); replayed with the other option it fails (STC p99 8.7 K and 2.6 K, SMH2O p99 0.052 and 0.016), `docs/reports/DISCRIMINATION_REPLAY_20261216.md`.
+
+The remaining P modules: Green-Ampt and Smith-Parlange infiltration for dynamic VIC (2), sprinkler irrigation. **Moved P to T on 2026-12-15 (owner's decision), on replay evidence:** Chen97 resistance (2 modules), Jarvis stomata, CLASS snow albedo, BATS runoff, micro irrigation, and the five TopModel modules (groundwater, subsurface runoff 1 and 2, surface runoff 1 and 2). For each, the replay of the Fortran's recorded calls agrees and the same calls replayed with the wrong option fail by large factors (`docs/reports/OPTION_REPLAY_MATRIX_20261215.md`); open-loop single-step evidence on one-day SGP and CONUS records, not reviewed by a Noah-MP scientist. The four that remain P were replayed with the wrong option and **did not fail**: the recorded data do not exercise them (no frozen supercooled-water case, no infiltration-limited rain, no irrigation triggered). The 4 N modules are the groundwater/MMF water-table option (`GroundWaterMmf`, `ShallowWaterTableMmf`, `RunoffSubSurfaceShallowMmf`, `RunoffSurfaceTopModelMmf`; surface runoff option 5). `BalanceErrorCheck` (2 modules) is a diagnostic; `driver/sanity.py` and `tests/test_sanity_g5.py` replace it, they do not port it.
 
 ## 3. The map is many-to-many
 
@@ -167,11 +169,11 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | GroundThermalPropertyGlacierMod | 84 | T | noahmp50_glacier_jax.py |
 | GroundThermalPropertyMod | 111 | T | thermoprop |
 | GroundWaterMmfMod | 691 | N |  |
-| GroundWaterTopModelMod | 216 | P | groundwater |
+| GroundWaterTopModelMod | 216 | T | groundwater |
 | HumiditySaturationMod | 63 | T | calhum |
 | IrrigationFloodMod | 70 | T | irrigation_flood |
 | IrrigationInfilPhilipMod | 86 | T | philip_infil |
-| IrrigationMicroMod | 73 | P | irrigation_micro |
+| IrrigationMicroMod | 73 | T | irrigation_micro |
 | IrrigationPrepareMod | 99 | T | irrigation_prepare |
 | IrrigationSprinklerMod | 109 | P | irrigation_sprinkler |
 | IrrigationTriggerMod | 144 | T | irrigation_prepare |
@@ -184,32 +186,32 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | PrecipitationHeatAdvectMod | 99 | T | precip_heat |
 | PsychrometricVariableGlacierMod | 40 | T | noahmp50_glacier_jax.py |
 | PsychrometricVariableMod | 63 | T | sflx_mp |
-| ResistanceAboveCanopyChen97Mod | 209 | P | sfcdif2 (sfc=2) |
+| ResistanceAboveCanopyChen97Mod | 209 | T | sfcdif2 (sfc=2) |
 | ResistanceAboveCanopyMostMod | 176 | T | sfcdif1 (sfc=1) |
-| ResistanceBareGroundChen97Mod | 216 | P | sfcdif2 |
+| ResistanceBareGroundChen97Mod | 216 | T | sfcdif2 |
 | ResistanceBareGroundMostMod | 177 | T | sfcdif1 |
 | ResistanceCanopyStomataBallBerryMod | 173 | T | stomata (crs=1) |
-| ResistanceCanopyStomataJarvisMod | 112 | P | canres (crs=2) |
+| ResistanceCanopyStomataJarvisMod | 112 | T | canres (crs=2) |
 | ResistanceGroundEvaporationGlacierMod | 44 | T | noahmp50_glacier_jax.py |
 | ResistanceGroundEvaporationMod | 101 | T | bare_flux/vege_flux (rsf=1) |
 | ResistanceLeafToGroundMod | 106 | T | ragrb |
 | RunoffSubSurfaceDrainageMod | 39 | T | groundwater (run=3) |
-| RunoffSubSurfaceEquiWaterTableMod | 52 | P | groundwater (run=2) |
-| RunoffSubSurfaceGroundWaterMod | 43 | P | groundwater (run=1) |
+| RunoffSubSurfaceEquiWaterTableMod | 52 | T | groundwater (run=2) |
+| RunoffSubSurfaceGroundWaterMod | 43 | T | groundwater (run=1) |
 | RunoffSubSurfaceShallowMmfMod | 52 | N |  |
-| RunoffSurfaceBatsMod | 68 | P | infil (run=4) |
+| RunoffSurfaceBatsMod | 68 | T | infil (run=4) |
 | RunoffSurfaceDynamicVicMod | 300 | T | runoff_dvic (run=8) |
 | RunoffSurfaceExcessDynamicVicMod | 88 | T | runoff_dvic |
 | RunoffSurfaceFreeDrainMod | 132 | T | infil (run=3) |
-| RunoffSurfaceTopModelEquiMod | 54 | P | infil (run=2) |
-| RunoffSurfaceTopModelGrdMod | 57 | P | infil (run=1) |
+| RunoffSurfaceTopModelEquiMod | 54 | T | infil (run=2) |
+| RunoffSurfaceTopModelGrdMod | 57 | T | infil (run=1) |
 | RunoffSurfaceTopModelMmfMod | 54 | N |  |
 | RunoffSurfaceVicMod | 100 | T | runoff_vic (run=6) |
 | RunoffSurfaceXinAnJiangMod | 110 | T | runoff_xaj (run=7) |
 | ShallowWaterTableMmfMod | 176 | N |  |
 | SnowAgingBatsMod | 74 | T | albedo |
 | SnowAlbedoBatsMod | 68 | T | albedo (alb=1) |
-| SnowAlbedoClassMod | 68 | P | albedo (alb=2) |
+| SnowAlbedoClassMod | 68 | T | albedo (alb=2) |
 | SnowCoverGlacierMod | 41 | T | noahmp50_glacier_jax.py |
 | SnowCoverGroundNiu07Mod | 51 | T | sflx_mp |
 | SnowLayerCombineMod | 185 | T | combine |
@@ -234,7 +236,7 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | SoilWaterInfilPhilipMod | 104 | T | philip_infil (infdv=1, run=8) |
 | SoilWaterInfilSmithParlangeMod | 108 | P | runoff_dvic (infdv=3) |
 | SoilWaterMainMod | 270 | T | soilwater |
-| SoilWaterSupercoolKoren99Mod | 127 | P | frh2o_mp (frz=2) |
+| SoilWaterSupercoolKoren99Mod | 127 | T | frh2o_mp (frz=2) |
 | SoilWaterSupercoolNiu06Mod | 48 | T | frh2o_mp |
 | SoilWaterTranspirationMod | 91 | T | sflx_mp |
 | SurfaceAlbedoGlacierMod | 79 | T | noahmp50_glacier_jax.py |
@@ -258,12 +260,12 @@ Other restrictions: coldstart with initial snow, a whole-domain crop class (`CRO
 | WaterVarType | 244 | D | types / initialisation |
 
 ```
-modules (files) in src/: 126: T 92, P 15, N 4, D 15, ? 0
-  of the 111 process modules (excluding D): T 92 = 82.9%, P 15 = 13.5%, N 4 = 3.6%
+modules (files) in src/: 126: T 103, P 4, N 4, D 15, ? 0
+  of the 111 process modules (excluding D): T 103 = 92.8%, P 4 = 3.6%, N 4 = 3.6%
 
 src/ total 17044 lines; excluding data-structure/initialisation/diagnostic code (D) 14511 lines
-  T:  11932 lines =  70.0% of src/,  82.2% of process code
-  P:   1606 lines =   9.4% of src/,  11.1% of process code
+  T:  13100 lines =  76.9% of src/,  90.3% of process code
+  P:    438 lines =   2.6% of src/,   3.0% of process code
   N:    973 lines =   5.7% of src/,   6.7% of process code
   D:   2533 lines =  14.9% of src/
   ?:      0 lines =   0.0% of src/,   0.0% of process code

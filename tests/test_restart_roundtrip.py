@@ -7,7 +7,7 @@ On the shipped example case (examples/sgp_5d, 616 tiles, no Fortran needed):
 Checks: B's final restart and B's history files are bit-identical to S's (a split run equals a straight run), and writing a
 restart and reading it back returns the state unchanged. Limits: one winter case, default options, no snow at coldstart, no
 irrigation or crop state, no comparison with a Fortran restart here (that is the report above). About 3 to 5 min on CPU."""
-import glob, os, re, shutil, subprocess, sys
+import glob, os, re, shutil, signal, subprocess, sys
 import numpy as np
 import netCDF4 as nc
 
@@ -33,9 +33,22 @@ def _run(tmp, name, d0, d1, restart_in=None):
     if restart_in:
         _setk(cfg, "Start mode", "restart"); _setk(cfg, "Noah-MP.5.0 restart file", restart_in)
     env = dict(os.environ, JAX_PLATFORMS=os.environ.get("JAX_PLATFORMS", "cpu"))
-    r = subprocess.run([sys.executable, "-c", "from lisf_noahmp_jax.cli import main; main()", "-C", str(case), cfg],
-                       env=env, capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr[-2000:]
+    # Output goes to a file, not a pipe, and the whole process group is killed afterwards: the driver's spawned worker pools can
+    # outlive the run and, if they hold a pipe, subprocess.run would wait on it for ever (seen twice on a Discover node, 2026-12-16).
+    log = case / "run.log"
+    with open(log, "w") as f:
+        p = subprocess.Popen([sys.executable, "-c", "from lisf_noahmp_jax.cli import main; main()", "-C", str(case), cfg],
+                             env=env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            rc = p.wait(timeout=1500)
+        except subprocess.TimeoutExpired:
+            rc = None
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait()
+    assert rc == 0, "rc=%s (None = timeout)\n%s" % (rc, log.read_text()[-2000:])
     rst = glob.glob(str(case / "out" / "SURFACEMODEL" / "*" / "LIS_RST_NoahMP50_*.nc"))
     assert len(rst) == 1, rst
     return case, rst[0]

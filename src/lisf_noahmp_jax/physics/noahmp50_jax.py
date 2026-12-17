@@ -830,7 +830,7 @@ def _esat_pair(t):
     return W(liq, esw, esi), W(liq, desw, desi)
 
 
-def vege_flux(P, o, c, pet=False):
+def SurfaceEnergyFluxVegetated(P, o, c, pet=False):
     """Newton-Raphson solution for vegetation (tv) and ground (tg) temperatures. c: dict of inputs."""
     g = lambda k: c[k]
     fveg = g("fveg"); vai = g("vai"); ur = g("ur"); sfctmp = g("sfctmp"); rhoair = g("rhoair")
@@ -984,7 +984,7 @@ def vege_flux(P, o, c, pet=False):
                 qsfc=s["qsfc"], q2v=q2v, chv2=cah2, chleaf=s["cvh"], chuc=1. / s["rahg"], rssun=rssun, rssha=rssha)
 
 
-def bare_flux(P, o, c):
+def SurfaceEnergyFluxBareGround(P, o, c):
     g = lambda k: c[k]
     sfctmp, rhoair, ur, snowh = g("sfctmp"), g("rhoair"), g("ur"), g("snowh")
     zlvl, zpd, z0m, emg, lwdn = g("zlvl"), g("zpdg"), g("z0mg"), g("emg"), g("lwdn")
@@ -1702,7 +1702,7 @@ def _wdfcnd2(P, smc, sicemax, k):
     return wdf, wcnd
 
 
-def infil(P, dt, zsoil, sh2o, sice, sicemax, qinsur):
+def RunoffSurfaceFreeDrain(P, dt, zsoil, sh2o, sice, sicemax, qinsur):
     """Noah-MP INFIL (runoff option 3, Schaake96). Returns pddum, runsrf (both 0 where QINSUR <= 0: the Fortran leaves its outputs untouched)."""
     cvfrz = 3
     dt1 = dt / 86400.
@@ -1733,7 +1733,7 @@ def infil(P, dt, zsoil, sh2o, sice, sicemax, qinsur):
     return W(pos, pddum, 0.), W(pos, runsrf, 0.)
 
 
-def zwteq(P, zsoil, dz, sh2o):
+def WaterTableEquilibrium(P, zsoil, dz, sh2o):
     nfine = 100
     wd1 = f32(0.)
     for k in range(NSOIL):
@@ -1815,7 +1815,7 @@ def _dvic_rie(y, yinit, rs, imax, itmp, ts, win, b):
 _DVIC_YUNDEF = float(os.environ.get("LISJAX_DVIC_YUNDEF", "0"))
 
 
-def runoff_dvic(P, o, smc, sice0, zsoil, qin, ts, acc):
+def RunoffSurfaceDynamicVic(P, o, smc, sice0, zsoil, qin, ts, acc):
     """RunoffSurfaceDynamicVic (surface runoff option 8, infiltration option o["infdv"]: 1 Philip, 2 Green-Ampt, 3 Smith-Parlange).
     All branches are evaluated and selected. The Fortran evaluates the saturation-excess helper in two branches with a
     never-initialised depth (DepthYTmp, taken as 0 here). Returns (runoff, infiltration, new accumulated infiltration)."""
@@ -1919,7 +1919,7 @@ def SoilWaterInfilPhilip(P, ts, sh2o1, smc1, sice):
     return jnp.fmax(0.0, 0.5 * sorp * jnp.power(ts, -0.5) + cinit)
 
 
-def irrigation_prepare(P, o, x, rain, fveg, lai, sh2o, cropland):
+def IrrigationPrepare(P, o, x, rain, fveg, lai, sh2o, cropland):
     """IrrigationPrepare + IrrigationTrigger (OPT_IRR 1 = on, 2 = within the crop season [planting day, harvest day - IRR_HAR], 3 = on above a LAI threshold)
     and the state it keeps. Returns a dict of the fractions and amounts [m]."""
     thr = P["IRR_FRAC"]
@@ -2039,41 +2039,45 @@ def TileDrainageEquiDepth(dd, dist, rad):
     return W((aspect > 0.5) & (out < 0.0) & (last <= 2), dd, out)
 
 
-def tile_drainage(P, o, dt, zsoil, dz, sh2o, sice, wcnd, frac, dx):
-    """TileDrainageSimple (OPT_TDRN 1) and TileDrainageHooghoudt (OPT_TDRN 2) after the soil water solve; surface runoff option 3 only.
-    Returns the new liquid water per layer and the tile drainage [mm/s]."""
+def TileDrainageSimple(P, o, dt, zsoil, dz, sh2o, sice, wcnd, frac, dx):
+    """TileDrainageSimple (OPT_TDRN 1). Returns the new liquid water per layer, the tile drainage [mm/s] and None."""
     sh2o = list(sh2o)
     fc = [P["SMCREF"][k] for k in range(NSOIL)]
     zero = f32(0.)
-    if o["tdrn"] == 1:
-        active = (frac > 0.3)
-        coef = P["TD_DC"] * dt / (24.0 * 3600.0)
-        lo = P["DRAIN_LAYER_OPT"]
-        tube = P["TD_DEPTH"]
-        masks = []
-        for k in range(NSOIL):
-            L = k + 1
-            m = W(lo == 0, tube == L,
-                  W(lo == 1, L <= 2, W(lo == 2, L <= 3, W(lo == 3, (L >= 2) & (L <= 3), W(lo == 4, (L >= 3) & (L <= 4), lo == 5)))))
-            masks.append(m)
-        exc = []
-        for k in range(NSOIL):
-            fcl = fc[k] - sice[k]
-            e = (sh2o[k] - (P["TDSMC_FAC"] * fcl)) * dz[k] * 1000.0
-            e = W(lo == 0, e, jnp.fmax(e, 0.0))
-            exc.append(W(masks[k], e, 0.0))
-        tot = zero
-        for k in range(NSOIL):
-            tot = tot + jnp.fmax(exc[k], 0.0)
-        go = active & (tot > 0.0)
-        tot_c = W(tot > coef, coef, tot)
-        drain = W(go, tot_c, 0.0)
-        for k in range(NSOIL):
-            fr = W(exc[k] > 0.0, exc[k] / jnp.where(tot > 0.0, tot, 1.0), 0.0)
-            take = fr * tot_c
-            sh2o[k] = W(go & masks[k], sh2o[k] - take / (dz[k] * 1000.0), sh2o[k])
-        return sh2o, drain / dt, None
-    # ---- Hooghoudt
+    active = (frac > 0.3)
+    coef = P["TD_DC"] * dt / (24.0 * 3600.0)
+    lo = P["DRAIN_LAYER_OPT"]
+    tube = P["TD_DEPTH"]
+    masks = []
+    for k in range(NSOIL):
+        L = k + 1
+        m = W(lo == 0, tube == L,
+              W(lo == 1, L <= 2, W(lo == 2, L <= 3, W(lo == 3, (L >= 2) & (L <= 3), W(lo == 4, (L >= 3) & (L <= 4), lo == 5)))))
+        masks.append(m)
+    exc = []
+    for k in range(NSOIL):
+        fcl = fc[k] - sice[k]
+        e = (sh2o[k] - (P["TDSMC_FAC"] * fcl)) * dz[k] * 1000.0
+        e = W(lo == 0, e, jnp.fmax(e, 0.0))
+        exc.append(W(masks[k], e, 0.0))
+    tot = zero
+    for k in range(NSOIL):
+        tot = tot + jnp.fmax(exc[k], 0.0)
+    go = active & (tot > 0.0)
+    tot_c = W(tot > coef, coef, tot)
+    drain = W(go, tot_c, 0.0)
+    for k in range(NSOIL):
+        fr = W(exc[k] > 0.0, exc[k] / jnp.where(tot > 0.0, tot, 1.0), 0.0)
+        take = fr * tot_c
+        sh2o[k] = W(go & masks[k], sh2o[k] - take / (dz[k] * 1000.0), sh2o[k])
+    return sh2o, drain / dt, None
+
+
+def TileDrainageHooghoudt(P, o, dt, zsoil, dz, sh2o, sice, wcnd, frac, dx):
+    """TileDrainageHooghoudt (OPT_TDRN 2). Returns the new liquid water per layer, the tile drainage [mm/s] and (active, water table depth)."""
+    sh2o = list(sh2o)
+    fc = [P["SMCREF"][k] for k in range(NSOIL)]
+    zero = f32(0.)
     active = (frac > 0.1)
     smc = [sh2o[k] + sice[k] for k in range(NSOIL)]
     zl = [-zsoil[k] for k in range(NSOIL)]                    # depth of the layer bottom, positive
@@ -2134,7 +2138,90 @@ def tile_drainage(P, o, dt, zsoil, dz, sh2o, sice, wcnd, frac, dx):
     return sh2o, W(active, td / dt, 0.0), (active, wtd)          # Hooghoudt also overwrites the water table depth (WaterTableDepthSearch)
 
 
-def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, td=None):
+def tile_drainage(P, o, dt, zsoil, dz, sh2o, sice, wcnd, frac, dx):
+    """TileDrainageSimple (OPT_TDRN 1) or TileDrainageHooghoudt (OPT_TDRN 2) after the soil water solve; surface runoff option 3 only."""
+    return (TileDrainageSimple if o["tdrn"] == 1 else TileDrainageHooghoudt)(P, o, dt, zsoil, dz, sh2o, sice, wcnd, frac, dx)
+
+
+def SoilWaterDiffusionRichards(P, o, zsoil, sh2o_, smc_, sicemax, fcr, fcrmax, pdd, etrani, qseva, free, opt_run):
+    """SoilWaterDiffusionRichards: diffusivity and conductivity, the water fluxes and the tridiagonal coefficients (before the time step is applied).
+    Returns ai, bi, ci, rhs, wcnd (conductivity per layer) and qdrain (bottom drainage)."""
+    wdf = []; wcnd = []
+    for k in range(NSOIL):
+        if o["inf"] == 2:
+            a, b = _wdfcnd2(P, sh2o_[k], sicemax, k)
+        else:
+            a, b = _wdfcnd1(P, smc_[k], fcr[k], k)
+        wdf.append(a); wcnd.append(b)
+    smx = list(sh2o_) if o["inf"] == 2 else list(smc_)
+    denom = [None] * NSOIL; ddz = [None] * NSOIL; dsmdz = [None] * NSOIL; wflux = [None] * NSOIL
+    for k in range(NSOIL):
+        if k == 0:
+            denom[k] = -zsoil[k]
+            temp1 = -zsoil[k + 1]
+            ddz[k] = 2.0 / temp1
+            dsmdz[k] = 2.0 * (smx[k] - smx[k + 1]) / temp1
+            wflux[k] = wdf[k] * dsmdz[k] + wcnd[k] - pdd + etrani[k] + qseva
+        elif k < NSOIL - 1:
+            denom[k] = zsoil[k - 1] - zsoil[k]
+            temp1 = zsoil[k - 1] - zsoil[k + 1]
+            ddz[k] = 2.0 / temp1
+            dsmdz[k] = 2.0 * (smx[k] - smx[k + 1]) / temp1
+            wflux[k] = wdf[k] * dsmdz[k] + wcnd[k] - wdf[k - 1] * dsmdz[k - 1] - wcnd[k - 1] + etrani[k]
+        else:
+            denom[k] = zsoil[k - 1] - zsoil[k]
+            if free:
+                qdrain = P["SLOPE"] * wcnd[k]
+            elif opt_run == 4:
+                qdrain = (1.0 - fcrmax) * wcnd[k]
+            else:
+                qdrain = f32(0.)
+            wflux[k] = -(wdf[k - 1] * dsmdz[k - 1]) - wcnd[k - 1] + etrani[k] + qdrain
+    ai = []; bi = []; ci = []; rhs = []
+    for k in range(NSOIL):
+        if k == 0:
+            a_ = f32(0.); b_ = wdf[k] * ddz[k] / denom[k]; c_ = -b_
+        elif k < NSOIL - 1:
+            a_ = -wdf[k - 1] * ddz[k - 1] / denom[k]; c_ = -wdf[k] * ddz[k] / denom[k]; b_ = -(a_ + c_)
+        else:
+            a_ = -wdf[k - 1] * ddz[k - 1] / denom[k]; c_ = f32(0.); b_ = -(a_ + c_)
+        ai.append(a_); bi.append(b_); ci.append(c_); rhs.append(wflux[k] / (-denom[k]))
+    return ai, bi, ci, rhs, wcnd, qdrain
+
+
+def SoilMoistureSolver(P, dz, sice, sh2o_, ai, bi, ci, rhs, dtfine):
+    """SoilMoistureSolver: applies the time step to the coefficients, solves the tridiagonal system and puts water above porosity into the neighbouring layers.
+    Returns the new liquid water per layer and the excess (wplus)."""
+    ai = [x * dtfine for x in ai]; bi = [1. + x * dtfine for x in bi]; ci = [x * dtfine for x in ci]; rhs = [x * dtfine for x in rhs]
+    sol = MatrixSolverTriDiagonal(ai, bi, ci, rhs, jnp.int32(0))
+    new = [sh2o_[k] + sol[k] for k in range(NSOIL)]
+    # redistribute excess above porosity
+    wplus = f32(0.)
+    for k in range(NSOIL - 1, 0, -1):
+        epore = jnp.fmax(1.E-4, P["SMCMAX"][k] - sice[k])
+        wplus = jnp.fmax((new[k] - epore), 0.0) * dz[k]
+        new[k] = jnp.fmin(epore, new[k])
+        new[k - 1] = new[k - 1] + wplus / dz[k - 1]
+    epore = jnp.fmax(1.E-4, P["SMCMAX"][0] - sice[0])
+    wplus = jnp.fmax((new[0] - epore), 0.0) * dz[0]
+    new[0] = jnp.fmin(epore, new[0])
+    up = wplus > 0.0
+    n2 = list(new)
+    n2[1] = n2[1] + wplus / dz[1]
+    for k in range(1, NSOIL - 1):
+        epore = jnp.fmax(1.E-4, P["SMCMAX"][k] - sice[k])
+        wplus = jnp.fmax((n2[k] - epore), 0.0) * dz[k]
+        n2[k] = jnp.fmin(epore, n2[k])
+        n2[k + 1] = n2[k + 1] + wplus / dz[k + 1]
+    epore = jnp.fmax(1.E-4, P["SMCMAX"][NSOIL - 1] - sice[NSOIL - 1])
+    wplus2 = jnp.fmax((n2[NSOIL - 1] - epore), 0.0) * dz[NSOIL - 1]
+    n2[NSOIL - 1] = jnp.fmin(epore, n2[NSOIL - 1])
+    new = [W(up, n2[k], new[k]) for k in range(NSOIL)]
+    wplus = W(up, wplus2, wplus)
+    return new, wplus
+
+
+def SoilWaterMain(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, td=None):
     """OPT_RUN (surface runoff) 1-4, 6, 7, OPT_INF=1. Returns sh2o, smc, runsrf, qdrain, wcnd, fcrmax, runsub, zwt"""
     opt_run = o["run"]
     sh2o = list(sh2o)
@@ -2155,7 +2242,7 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
         fcrmax = W(fcr[k] > fcrmax, fcr[k], fcrmax)
     runsub = f32(0.)
     if opt_run == 2:
-        zwt = zwteq(P, zsoil, dz, sh2o)
+        zwt = WaterTableEquilibrium(P, zsoil, dz, sh2o)
         runsub = (1.0 - fcrmax) * 4.0 * jnp.exp(-P["TIMEAN"]) * jnp.exp(-2.0 * zwt)
     fcr[0] = W(P["URBAN_FLAG"] > 0.5, 0.95, fcr[0])
     pos = qinsur > 0.
@@ -2177,13 +2264,13 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
         fsat = jnp.power(jnp.fmax(0.01, smctot), 4.)
     free = opt_run in (3, 6, 7, 8)                          # free-drainage bottom boundary and drainage runoff (subsurface 3, 6, 7, 8)
     if opt_run == 3:
-        pddum, runsrf0 = infil(P, dt, zsoil, sh2o, sice, sicemax, qinsur)
+        pddum, runsrf0 = RunoffSurfaceFreeDrain(P, dt, zsoil, sh2o, sice, sicemax, qinsur)
     elif opt_run == 6:
         runsrf0, pddum = RunoffSurfaceVic(P, smc, zsoil, qinsur, dt)
     elif opt_run == 7:
         runsrf0, pddum = RunoffSurfaceXinAnJiang(P, smc, zsoil, fcr[0], qinsur, dt)
     elif opt_run == 8:
-        runsrf0, pddum, _ = runoff_dvic(P, o, smc, sice[0], zsoil, qinsur, dt, f32(1.0e-6))
+        runsrf0, pddum, _ = RunoffSurfaceDynamicVic(P, o, smc, sice[0], zsoil, qinsur, dt, f32(1.0e-6))
     else:
         runsrf0 = W(pos, qinsur * ((1.0 - fcr[0]) * fsat + fcr[0]), 0.)
         pddum = W(pos, qinsur - runsrf0, 0.)
@@ -2197,7 +2284,7 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
         pdd = pddum
         rs_i = runsrf0
         if opt_run == 3:
-            pdd_n, rs_n = infil(P, dtfine, zsoil, sh2o_, sice, sicemax, qinsur)
+            pdd_n, rs_n = RunoffSurfaceFreeDrain(P, dtfine, zsoil, sh2o_, sice, sicemax, qinsur)
             pdd = pdd_n
             rs_i = rs_n
         elif opt_run == 6:
@@ -2206,75 +2293,12 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
             rs_i, pdd = RunoffSurfaceXinAnJiang(P, smc_, zsoil, fcr[0], qinsur, dtfine)
         acc_n = acc_
         if opt_run == 8:
-            rs_i, pdd, acc_n = runoff_dvic(P, o, smc_, sice[0], zsoil, qinsur, dtfine, acc_)
+            rs_i, pdd, acc_n = RunoffSurfaceDynamicVic(P, o, smc_, sice[0], zsoil, qinsur, dtfine, acc_)
         if opt_run in (6, 7, 8):
             rs_i = W(qinsur > 0., rs_i, runsrf0); pdd = W(qinsur > 0., pdd, pddum)
             acc_n = W(qinsur > 0., acc_n, acc_)
-        wdf = []; wcnd = []
-        for k in range(NSOIL):
-            if o["inf"] == 2:
-                a, b = _wdfcnd2(P, sh2o_[k], sicemax, k)
-            else:
-                a, b = _wdfcnd1(P, smc_[k], fcr[k], k)
-            wdf.append(a); wcnd.append(b)
-        smx = list(sh2o_) if o["inf"] == 2 else list(smc_)
-        denom = [None] * NSOIL; ddz = [None] * NSOIL; dsmdz = [None] * NSOIL; wflux = [None] * NSOIL
-        for k in range(NSOIL):
-            if k == 0:
-                denom[k] = -zsoil[k]
-                temp1 = -zsoil[k + 1]
-                ddz[k] = 2.0 / temp1
-                dsmdz[k] = 2.0 * (smx[k] - smx[k + 1]) / temp1
-                wflux[k] = wdf[k] * dsmdz[k] + wcnd[k] - pdd + etrani[k] + qseva
-            elif k < NSOIL - 1:
-                denom[k] = zsoil[k - 1] - zsoil[k]
-                temp1 = zsoil[k - 1] - zsoil[k + 1]
-                ddz[k] = 2.0 / temp1
-                dsmdz[k] = 2.0 * (smx[k] - smx[k + 1]) / temp1
-                wflux[k] = wdf[k] * dsmdz[k] + wcnd[k] - wdf[k - 1] * dsmdz[k - 1] - wcnd[k - 1] + etrani[k]
-            else:
-                denom[k] = zsoil[k - 1] - zsoil[k]
-                if free:
-                    qdrain = P["SLOPE"] * wcnd[k]
-                elif opt_run == 4:
-                    qdrain = (1.0 - fcrmax) * wcnd[k]
-                else:
-                    qdrain = f32(0.)
-                wflux[k] = -(wdf[k - 1] * dsmdz[k - 1]) - wcnd[k - 1] + etrani[k] + qdrain
-        ai = []; bi = []; ci = []; rhs = []
-        for k in range(NSOIL):
-            if k == 0:
-                a_ = f32(0.); b_ = wdf[k] * ddz[k] / denom[k]; c_ = -b_
-            elif k < NSOIL - 1:
-                a_ = -wdf[k - 1] * ddz[k - 1] / denom[k]; c_ = -wdf[k] * ddz[k] / denom[k]; b_ = -(a_ + c_)
-            else:
-                a_ = -wdf[k - 1] * ddz[k - 1] / denom[k]; c_ = f32(0.); b_ = -(a_ + c_)
-            ai.append(a_ * dtfine); bi.append(1. + b_ * dtfine); ci.append(c_ * dtfine); rhs.append(wflux[k] / (-denom[k]) * dtfine)
-        sol = MatrixSolverTriDiagonal(ai, bi, ci, rhs, jnp.int32(0))
-        new = [sh2o_[k] + sol[k] for k in range(NSOIL)]
-        # redistribute excess above porosity
-        wplus = f32(0.)
-        for k in range(NSOIL - 1, 0, -1):
-            epore = jnp.fmax(1.E-4, P["SMCMAX"][k] - sice[k])
-            wplus = jnp.fmax((new[k] - epore), 0.0) * dz[k]
-            new[k] = jnp.fmin(epore, new[k])
-            new[k - 1] = new[k - 1] + wplus / dz[k - 1]
-        epore = jnp.fmax(1.E-4, P["SMCMAX"][0] - sice[0])
-        wplus = jnp.fmax((new[0] - epore), 0.0) * dz[0]
-        new[0] = jnp.fmin(epore, new[0])
-        up = wplus > 0.0
-        n2 = list(new)
-        n2[1] = n2[1] + wplus / dz[1]
-        for k in range(1, NSOIL - 1):
-            epore = jnp.fmax(1.E-4, P["SMCMAX"][k] - sice[k])
-            wplus = jnp.fmax((n2[k] - epore), 0.0) * dz[k]
-            n2[k] = jnp.fmin(epore, n2[k])
-            n2[k + 1] = n2[k + 1] + wplus / dz[k + 1]
-        epore = jnp.fmax(1.E-4, P["SMCMAX"][NSOIL - 1] - sice[NSOIL - 1])
-        wplus2 = jnp.fmax((n2[NSOIL - 1] - epore), 0.0) * dz[NSOIL - 1]
-        n2[NSOIL - 1] = jnp.fmin(epore, n2[NSOIL - 1])
-        new = [W(up, n2[k], new[k]) for k in range(NSOIL)]
-        wplus = W(up, wplus2, wplus)
+        ai, bi, ci, rhs, wcnd, qdrain = SoilWaterDiffusionRichards(P, o, zsoil, sh2o_, smc_, sicemax, fcr, fcrmax, pdd, etrani, qseva, free, opt_run)
+        new, wplus = SoilMoistureSolver(P, dz, sice, sh2o_, ai, bi, ci, rhs, dtfine)
         smc_new = [new[k] + sice[k] for k in range(NSOIL)]
         out_sh = [W(act, new[k], sh2o_[k]) for k in range(NSOIL)]
         out_smc = [W(act, smc_new[k], smc_[k]) for k in range(NSOIL)]
@@ -2319,7 +2343,7 @@ def soilwater(P, o, dt, zsoil, dz, qinsur, qseva, etrani, sice, sh2o, smc, zwt, 
     return sh2o, smc, runsrf, qdrain, wcnd_last, fcrmax, runsub, zwt
 
 
-def groundwater(P, dt, sice, zsoil, wcnd, fcrmax, sh2o, zwt, wa, wt):
+def RunoffSubSurfaceGroundWater(P, dt, sice, zsoil, wcnd, fcrmax, sh2o, zwt, wa, wt):
     ROUS = P["ROUS"]
     CMIC = P["CMIC"]
     dzmm = [-zsoil[0] * 1.E3] + [1.E3 * (zsoil[k - 1] - zsoil[k]) for k in range(1, NSOIL)]
@@ -2439,9 +2463,9 @@ def WaterMain(P, o, dt, zsoil, qvap, qdew, fcev, fctr, bdfall, frozen_canopy, fr
         ir["amt_m"] = W(micro_on, amt_m, ir["amt_m"])
         sh2o[0] = W(micro_on, sh1, sh2o[0])
         ir_out = ir
-    sh2o, smc, runsrf, qdrain, wcnd, fcrmax, runsub, zwt = soilwater(P, o, dt, zsoil, dz4, qinsur, qseva, etrani, sice, sh2o, smc, zwt, td)
+    sh2o, smc, runsrf, qdrain, wcnd, fcrmax, runsub, zwt = SoilWaterMain(P, o, dt, zsoil, dz4, qinsur, qseva, etrani, sice, sh2o, smc, zwt, td)
     if o["run"] == 1:
-        sh2o, zwt, wa, wt, qin, qdis = groundwater(P, dt, sice, zsoil, wcnd, fcrmax, sh2o, zwt, wa, wt)
+        sh2o, zwt, wa, wt, qin, qdis = RunoffSubSurfaceGroundWater(P, dt, sice, zsoil, wcnd, fcrmax, sh2o, zwt, wa, wt)
         runsub = qdis
     elif o["run"] in (3, 4, 6, 7, 8):
         runsub = runsub + qdrain
@@ -2454,7 +2478,7 @@ def WaterMain(P, o, dt, zsoil, qvap, qdew, fcev, fctr, bdfall, frozen_canopy, fr
                 ponding1=ponding1, ponding2=ponding2, ir=ir_out)
 
 
-def carbon_nature(P, x, dt, lai, sai, tv, smc, stc1, dzsnso, zsoil, nroot, transfac_acc, psn, igs):
+def BiochemNatureVegMain(P, x, dt, lai, sai, tv, smc, stc1, dzsnso, zsoil, nroot, transfac_acc, psn, igs):
     """BiochemNatureVegMain + CarbonFluxNatureVeg (dveg 2, 5, 6), run after the water step. nonvegetated points zero every pool."""
     veg_t = x["VEGTYP"]
     bare = (veg_t == P["ISWATER"]) | (veg_t == P["ISBARREN"]) | (veg_t == P["ISICE"]) | (P["URBAN_FLAG"] > 0.5)
@@ -2530,7 +2554,7 @@ def carbon_nature(P, x, dt, lai, sai, tv, smc, stc1, dzsnso, zsoil, nroot, trans
                 STBLCP=W(bare, z, scp_n), FASTCP=W(bare, z, fcp_n), lai=W(bare, z, lai_n), sai=W(bare, z, sai_n))
 
 
-def carbon_crop(P, x, dt, lai, sai, tv, smc, stc1, dzsnso, zsoil, nroot, transfac_acc, psn, t2m):
+def BiochemCropMain(P, x, dt, lai, sai, tv, smc, stc1, dzsnso, zsoil, nroot, transfac_acc, psn, t2m):
     """BiochemCropMain: CropGrowDegreeDay + CarbonFluxCrop (crop model option 1), run after the water step on crop tiles."""
     jul = x["JULIAN"]
     plt_, hsd = P["PLTDAY"], P["HSDAY"]
@@ -2627,7 +2651,7 @@ def carbon_crop(P, x, dt, lai, sai, tv, smc, stc1, dzsnso, zsoil, nroot, transfa
                 GPP=gpp, NPP=npp_t, NEE=nee)
 
 
-def sflx_mp(P, x, o):
+def NoahmpMain(P, x, o):
     """One Noah-MP 5.0 time step for one tile.
     P: parameter dict (scalars; BEXP... arrays of 4; LAIM/SAIM 12; RHOL.. 2). x: inputs/states dict. o: static options.
     Returns dict with all post-call quantities (names as in the Fortran dump)."""
@@ -2669,7 +2693,7 @@ def sflx_mp(P, x, o):
     heat_irri = f32(0.); evap_irri = f32(0.)
     if o.get("irr", 0) > 0:
         sh2o_in = list(x["SMH2O"])
-        ir = irrigation_prepare(P, o, x, A["rain"], fveg, lai, sh2o_in, cropland)
+        ir = IrrigationPrepare(P, o, x, A["rain"], fveg, lai, sh2o_in, cropland)
         sice_in = [jnp.fmax(0.0, x["SMC"][k] - sh2o_in[k]) for k in range(NSOIL)]
         spr_on = cropland & (ir["amt_s"] > 0.0)
         amt_s, add_rain, hl, ev = IrrigationSprinkler(P, dt, ir, sfctmp, uu, vv, A["eair"], sh2o_in[0], x["SMC"][0], sice_in)
@@ -2768,12 +2792,12 @@ def sflx_mp(P, x, o):
                  foln=x["FOLN"], o2air=x["O2PP"], co2air=x["CO2PP"], igs=igs, btran=btran, sfcprs=sfcprs, fwet=fwet,
                  gammav=gammav, gammag=gammag, canliq=canliq, canice=canice, lathev=lathev, dt=dt, sav=R["sav"],
                  sag=R["sag"], pahv=PH["pahv"], pahg=PH["pahg"], df1=df1, dz1=dz1, stc1=stc1, snowh=snowh, fsno=fsno, thair=A["thair"])
-    VF = vege_flux(P, o, cdict, pet=False)
-    VP = vege_flux(P, o, cdict, pet=True)
+    VF = SurfaceEnergyFluxVegetated(P, o, cdict, pet=False)
+    VP = SurfaceEnergyFluxVegetated(P, o, cdict, pet=True)
     bdict = dict(sfctmp=sfctmp, rhoair=A["rhoair"], ur=ur, snowh=snowh, zlvl=zlvl, zpdg=zpdg, z0mg=z0mg, emg=emg,
                  lwdn=lwdn, rsurf=rsurf, rhsur=rhsur, gammag=gammag, latheag=latheag, tg=tg, cm=cm0, ch=ch0,
                  qair=A["qair"], eair=A["eair"], psfc=psfc, sag=R["sag"], pahb=PH["pahb"], df1=df1, dz1=dz1, stc1=stc1, fsno=fsno, thair=A["thair"])
-    BF = bare_flux(P, o, bdict)
+    BF = SurfaceEnergyFluxBareGround(P, o, bdict)
     vv_ok = veg & (fveg > 0)
     fv_ = fveg
     one = 1.0 - fveg
@@ -2839,14 +2863,14 @@ def sflx_mp(P, x, o):
                         IRNUMFI=x["IRNUMFI"], IRRSPLH=f32(0.), EVAPIRRI=f32(0.)) if "IRWATSI" in x else {}
     snowh = Wt["snowh"]; sneqv = Wt["sneqv"]
     if o["dveg"] in (2, 5, 6):                              # FlagDynamicVeg: BiochemNatureVegMain after WaterMain
-        CB = carbon_nature(P, x, dt, lai, sai, Wt["tv"], Wt["smc"], Wt["stc"][3], dzsnso, zsoil, nroot, btran, psn, igs)
+        CB = BiochemNatureVegMain(P, x, dt, lai, sai, Wt["tv"], Wt["smc"], Wt["stc"][3], dzsnso, zsoil, nroot, btran, psn, igs)
         lai, sai = CB["lai"], CB["sai"]
     else:
         CB = dict(LFMASS=x["LFMASS"], RTMASS=x["RTMASS"], STMASS=x["STMASS"], WOOD=x["WOOD"], STBLCP=x["STBLCP"], FASTCP=x["FASTCP"])
     crop_out = {}
     if crop is not None:
         t2m = W(vv_ok, fveg * VF["t2mv"] + (1.0 - fveg) * BF["t2mb"], BF["t2mb"])
-        CC = carbon_crop(P, x, dt, lai, sai, Wt["tv"], Wt["smc"], Wt["stc"][3], dzsnso, zsoil, nroot, btran, psn, t2m)
+        CC = BiochemCropMain(P, x, dt, lai, sai, Wt["tv"], Wt["smc"], Wt["stc"][3], dzsnso, zsoil, nroot, btran, psn, t2m)
         # crop tiles take the crop model's states; other tiles keep the ones of the nature-vegetation path
         for k in ("LFMASS", "RTMASS", "STMASS", "STBLCP", "FASTCP"):
             CB[k] = W(crop, CC[k], CB[k])
@@ -2915,3 +2939,16 @@ canwater = CanopyHydrology      # the JAX canwater is CanopyHydrologyMod (the in
 # Chen97, sfc = 2); the port has one routine for both, called with the roughness and displacement of each case.
 ResistanceAboveCanopyMost = ResistanceBareGroundMost = sfcdif1
 ResistanceAboveCanopyChen97 = ResistanceBareGroundChen97 = sfcdif2
+
+# Names of 2026-12-17, given after the Fortran modules (the old names remain as aliases):
+vege_flux = SurfaceEnergyFluxVegetated
+bare_flux = SurfaceEnergyFluxBareGround
+infil = RunoffSurfaceFreeDrain
+zwteq = WaterTableEquilibrium
+runoff_dvic = RunoffSurfaceDynamicVic
+irrigation_prepare = IrrigationPrepare
+groundwater = RunoffSubSurfaceGroundWater
+carbon_nature = BiochemNatureVegMain
+carbon_crop = BiochemCropMain
+sflx_mp = NoahmpMain
+soilwater = SoilWaterMain

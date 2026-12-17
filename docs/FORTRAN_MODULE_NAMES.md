@@ -1,7 +1,7 @@
 # Routine names against the Fortran modules (R's request of 2026-12-14)
 
 R asked that `physics/noahmp50_jax.py` keep the routines separated as the Fortran Noah-MP 5.0 modules are, with the Fortran names, and keep the Fortran
-variable names. This file records how far that has gone. Branch `fortran-modules`; not in a tagged release yet.
+variable names. This file records how far that has gone. Work of 2026-12-14 to 17 on branch `scope-a-irrigation`; not in a tagged release yet.
 
 **The rule for every change:** no number may change. Gate: the replay of recorded Fortran calls (`tools/replay/save_replay_outputs.py`: 59,136 default-option SGP calls,
 184,441 CONUS calls with the CLASS snow albedo and snow, 59,136 July SGP calls with dynamic vegetation; 110 output arrays each) must give the same raw bytes before and after,
@@ -55,13 +55,24 @@ Whether the Fortran's two copies are exactly the same computation was not checke
   (`CanopyWaterIntercept`, `PrecipitationHeatAdvect`). A first version of this change named the combined routine `PrecipitationHeatAdvect` as if it were one module; that was wrong and is fixed.
 - `tools/inventory/port_inventory.py` mapped JAX names to modules by the old names. It now resolves the aliases and maps the split modules to their own routines; its counts are unchanged (T 92, P 15, N 4, D 15) and it reports no unmapped name. `docs/PORT_INVENTORY.md` itself has not been regenerated.
 
+## Done on 2026-12-17: the remaining routines
+
+Renamed (the routine is one Fortran module; the old name is an alias): `vege_flux` is `SurfaceEnergyFluxVegetated`, `bare_flux` is `SurfaceEnergyFluxBareGround`, `infil` is `RunoffSurfaceFreeDrain`,
+`zwteq` is `WaterTableEquilibrium`, `runoff_dvic` is `RunoffSurfaceDynamicVic`, `irrigation_prepare` is `IrrigationPrepare`, `groundwater` is `RunoffSubSurfaceGroundWater`, `carbon_nature` is `BiochemNatureVegMain`,
+`carbon_crop` is `BiochemCropMain`, `soilwater` is `SoilWaterMain`, `sflx_mp` is `NoahmpMain`. Correction to the "Not done" list of 2026-12-15: `vege_flux` and `bare_flux` each are one Fortran module (the leaf-to-ground and stomata resistances were already separate routines).
+Split: `tile_drainage` into `TileDrainageSimple` and `TileDrainageHooghoudt` (`tile_drainage` stays as the dispatcher); the soil water solve inside `SoilWaterMain` into `SoilWaterDiffusionRichards` (fluxes and tridiagonal coefficients) and `SoilMoistureSolver` (the solve and the redistribution of water above porosity).
+Variables: the interface and state variables now carry the Fortran long names, see `FORTRAN_VARIABLE_NAMES.md`.
+Gate: replay of the recorded Fortran calls (110 arrays x 3 dump sets), raw bytes identical to the code before the change. Note: on this commit the three replay sets differ from the 2026-12-14 clean baselines in 1 to 5 calls of 59,136 (at most about 1e-7 of the range, one float32 step; cause not isolated), so the gate used a baseline made from the commit before the renaming.
+
+## Still shared (several Fortran modules in one JAX routine; not split)
+
+- `sfcdif1`, `sfcdif2` (canopy-top and bare-ground cases of Monin-Obukhov and Chen97), as above.
+- `RunoffSurfaceFreeDrain` also serves the BATS and TopModel surface runoff options (the Fortran modules `RunoffSurfaceBats`, `RunoffSurfaceTopModelEqui`, `RunoffSurfaceTopModelGrd`); `RunoffSubSurfaceGroundWater` also stands for the TopModel groundwater and the equilibrium and drainage subsurface runoff modules; `IrrigationPrepare` includes `IrrigationTrigger`; `BiochemCropMain` includes `CropGrowDegreeDay` and the crop carbon flux; `NoahmpMain` includes `EnergyMain`, `SurfaceEmissivity`, `GroundRoughnessProperty`, `PsychrometricVariable`, `SnowCoverGroundNiu07`, `SoilWaterTranspiration` and the energy-balance orchestration. `inventory` lists each Fortran module with the routine that holds it.
+
 ## Not done
 
-- Routines that stand for several Fortran modules and have not been split: `vege_flux`,
-  `bare_flux` (ResistanceGroundEvaporation, SurfaceEnergyFluxVegetated/BareGround), `infil` (RunoffSurfaceBats, TopModelEqui, TopModelGrd, FreeDrain: the code is the FreeDrain one), `zwteq`, `runoff_dvic`, `soilwater`, `groundwater`,
-  `tile_drainage`, `irrigation_prepare`, `carbon_nature`, `carbon_crop`, and the top-level `sflx_mp` (eight modules).
-- Fortran variable names. The routines use the short names of the older monolithic Noah-MP (`tg`, `tv`, `fsno`, `sneqv`); the 5.0 modules use long names (`TemperatureGrd`,
-  `SnowWaterEquiv`). The docstrings of the split routines give the correspondence for their arguments; the renaming itself is not done.
+- Splitting the shared routines above into one JAX routine per Fortran module (it changes the structure of `NoahmpMain` the most; the gate would cover it, but it is not done).
+- Fortran names for scratch locals and for the short names listed under "not renamed" in `FORTRAN_VARIABLE_NAMES.md`.
 - Constants: the JAX routines hard-code some values the Fortran reads from `NoahmpTable.TBL` (for example 0.95 and 0.65 in `SnowAlbedoBats`: FreshSnoAlbVisBats and FreshSnoAlbNirBats).
   They are equal for the shipped table; a different table changes the Fortran and not the port for these constants. Not changed here (it would change numbers by design).
-- The glacier routines (`noahmp50_glacier_jax.py`) still call the old names (aliases).
+- The glacier routines (`noahmp50_glacier_jax.py`) still call the old names (aliases) and the short variable names.

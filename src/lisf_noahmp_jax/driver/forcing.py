@@ -191,12 +191,23 @@ def forcing_source(cfg_get, src):
     return "netcdf", cfg_get("NLDAS-2.0 FORA forcing directory")
 
 
+_READ_LOCK = threading.Lock()      # netCDF-C and eccodes are not thread-safe. The read-ahead runs in worker processes, but NLDAS2.hourly falls back to reading in
+                                   # the calling thread when the reader is behind (cold file cache), and run_mp calls it from several threads: those reads must not overlap
+                                   # (without this the CLI died now and then with SIGSEGV/SIGBUS on the first run on a node, 2026-12-18).
+
+
 def _read_hour(job):
     """Worker: one NLDAS-2 hourly file -> per-tile float32 values (None if the file does not exist: look-ahead past the run end)."""
     path, vars_, j, i, alt = job[:5]
-    fmt = job[5] if len(job) > 5 else "netcdf"
     if not os.path.exists(path):
         return None
+    with _READ_LOCK:
+        return _read_hour_locked(job)
+
+
+def _read_hour_locked(job):
+    path, vars_, j, i, alt = job[:5]
+    fmt = job[5] if len(job) > 5 else "netcdf"
     if fmt == "grib":
         fld = read_grib(path)[0]
         out = {v: fld[v][j, i].astype(f32) for v in vars_}

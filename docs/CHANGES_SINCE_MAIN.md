@@ -22,7 +22,7 @@ Branch `scope-a-irrigation` is 83 commits and 132 files (+23,181 / -382 lines) a
 ## 3. Speed (your experiment, 61 days, 76,180 tiles, one A100)
 
 Fortran LIS 60 ranks 1,350 s. JAX main-era code (v0.3.3 cold) 373 s, **-72.4%** against Fortran. This branch: first run with empty caches 184.9 s (**-86.3%** against Fortran); with the three optional caches filled 32.0 s (**-97.6%**), 33.3 s with history written to the file system (**-97.5%**).
-The speed-up over the old JAX run (11x) exists only when the caches are filled; a first run is 2.0x. Output is byte-identical to v0.3.3 on the 10-day case. Source: `docs/reports/PERFORMANCE_20261215.md` (one run per row except where a count is given; node shared with other jobs). The 61-day output has **not** yet been byte-compared on the final commit.
+The speed-up over the old JAX run (11x) exists only when the caches are filled; a first run is 2.0x. Output is byte-identical to v0.3.3 on the 10-day case of 15 Dec; on the 61-day case it is not (section 7). Source: `docs/reports/PERFORMANCE_20261215.md` (one run per row except where a count is given; node shared with other jobs).
 
 ## 4. Porting coverage (Noah-MP 5.0 only)
 
@@ -52,10 +52,13 @@ None of these were reported to the LIS developers; notes are drafted, not sent.
 - Output file contents and names (section 1).
 - HYMAP2 default (section 6, item 2).
 - Irrigation: the driver still runs with irrigation off (as in main); the physics for methods 0 to 3 is ported and compared, but whether to switch it on by default is the owner's open decision.
-- The physics for the default options is unchanged except for float32 rounding: replaying 59,136 recorded SGP calls, 1 to 5 calls differ from the 14 Dec result by at most about 1e-7 of the field range (one float32 step); the cause is not isolated. The renaming of 17 Dec changed no bit.
+- **Your 61-day case (1 Oct to 1 Dec 2008, 1,464 hourly files) is not byte-identical to v0.3.3.** All 1,464 files differ, in 29 variables. Against your Fortran output the two versions agree equally well: p99 of |JAX - Fortran| and the share of bit-identical values match to three digits in every variable (for example Qh p99 0.13 W/m2 on a range of 1,570; Qle 0.0145 on 735; SoilMoist 3.9e-5 on 0.96). Only the worst single cell moves, and only in a few variables (maximum |JAX - Fortran| for HEAD vs v0.3.3: Lwnet 76 vs 59 W/m2, BareSoilT 21.7 vs 16.7 K, AvgGrndT 21.5 vs 15.9 K, RadT 21.0 vs 15.5 K; SnowTProf 273 K in both, a snow layer present in one run and not the other). Those are single cells at snow or phase-change events, where a float32 rounding difference can flip a branch; the cause is not isolated to a commit. The replay of 59,136 recorded SGP calls shows the same kind of change (1 to 5 calls differ from the 14 Dec result by about one float32 step).
+- The renaming of 17 Dec changed no bit: the 61-day output of the renamed code is byte-identical to the commit before it (1,464 of 1,464 files).
 
 ## 8. Verification on Discover
 
 - Fresh install from a tarball of commit `1d3eec3` (before the renaming of 17 Dec; to be repeated on the delivery commit): environment built in 67 s; **90 tests passed** on CPU in 18 min 52 s; the 5-day example **passed** on an A100 in 44 s (one run each, 2026-12-16).
 - Earlier commit `2f4d860`: 88 tests passed (988 s) and the A100 example passed in 1 min 42 s.
-- Open: 61-day byte compare of your case on the final commit; Green-Ampt and Smith-Parlange outlier call; melt-hour p99 gap.
+- 2026-12-18, commit `ccde65f` (renamed code), fresh install from a tarball in a new empty uv cache: environment built in 32 s. The A100 example test **hung** (18 min, normally 44 s): the same intermittent pipe hang as the restart test, because the test captured the CLI's output through a pipe and spawned worker processes outlived the CLI. Fixed in `91ddb92` (output to a file, timeout, process group killed); the CPU suite and the A100 example are being rerun on the fixed commit.
+- 2026-12-18, 61-day compare on one A100 (`scripts/discover/rcase_compare.sbatch`), HEAD against `1d3eec3`: **1,464 of 1,464 files byte-identical**. HEAD against v0.3.3 and both against your Fortran output: section 7.
+- Open: Green-Ampt and Smith-Parlange outlier call; melt-hour p99 gap.

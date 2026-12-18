@@ -175,7 +175,7 @@ def slides():
         mw = (W - 2 * MARGIN) / 4
         for i, (v, lab, det, col) in enumerate([
                 ("121 / 262", "files ported and tested", "46.2%. Tested = compared with real Fortran output. Includes restart and routing, with caveats.", GREEN),
-                ("9 / 262", "files ported, not tested", "3.4%. No Fortran reference exists: the soil-moisture assimilation. Every physics option has a replay test (see slide 7).", AMBER),
+                ("9 / 262", "files ported, not tested", "3.4%. Not compared with the Fortran: the soil-moisture assimilation (LIS can run it for Noah-MP 5.0, but we have no observation data or Fortran reference run). Every physics option has a replay test (see slide 7).", AMBER),
                 ("70 / 262", "files not ported", "26.7%. Other data assimilation, parameter estimation, coupling, groundwater (MMF) option.", ORANGE),
                 ("62 / 262", "files need no counterpart", "23.7%. Fortran data types, initialisation, diagnostics, glue code.", BLUE)]):
             _metric(p, MARGIN + i * mw, y + 4, mw - 8, 92, v, lab, det, col)
